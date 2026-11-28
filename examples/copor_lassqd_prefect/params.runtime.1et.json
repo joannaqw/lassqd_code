@@ -1,0 +1,15 @@
+{
+  "run_dir": "~/runs/copor-1et-runtime",
+  "state": "1et",
+  "max_cycles": 10,
+  "shots": 10000,
+  "sampler": "runtime",
+  "runtime_block_name": "runtime-copor",
+  "transpile_target": "backend:ibm_torino",
+  "transpile_config": {"optimization_level": 3},
+  "sci_solver": "fulqrum",
+  "hpc_target": "slurm",
+  "block_prefix": "copor",
+  "watch_poll_interval": 30.0,
+  "timeouts": {"capture": 7200, "prepare": 7200, "solve": 14400, "replay": 7200}
+}
