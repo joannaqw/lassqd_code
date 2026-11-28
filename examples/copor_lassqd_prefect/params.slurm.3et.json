@@ -1,0 +1,12 @@
+{
+  "run_dir": "~/runs/copor-3et-slurm",
+  "state": "3et",
+  "max_cycles": 10,
+  "sampler": "aer",
+  "transpile_target": "unmapped",
+  "sci_solver": "fulqrum",
+  "hpc_target": "slurm",
+  "block_prefix": "copor",
+  "watch_poll_interval": 30.0,
+  "timeouts": {"capture": 7200, "prepare": 3600, "solve": 14400, "replay": 7200}
+}

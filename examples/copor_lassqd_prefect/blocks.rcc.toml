@@ -1,0 +1,42 @@
+# Prefect block configuration for UChicago RCC Midway3, lgagliardi partition.
+# Nodes: 48 cores, ~180 GB. Edit partition/account/qos for another allocation;
+# `sacctmgr show assoc user=$USER` lists the accounts you have.
+#
+# python and worker_dir default to this example's own directory and its .venv.
+hpc_target = "slurm"
+block_prefix = "copor"
+
+partition = "lgagliardi-ld"
+account = "pi-lgagliardi"
+extra_directives = ["--qos=lgagliardi"]
+# Profile-wide, because HPCProfileBlock.slurm_memory is not per-stage. Keep
+# settings.MAX_MEMORY (MB) below it.
+memory = "64G"
+
+# Backend of the QiskitRuntimeConfig block, for sampler = "runtime". Comment it
+# out to skip that block; sampling with Aer needs no IBM account.
+# runtime_backend = "ibm_torino"
+
+[environments]
+# Fulqrum and mrh were compiled with gcc 13.2; its libstdc++ is newer than the
+# system one, so put it first. RCC-specific path.
+LD_LIBRARY_PATH = "/software/gcc-13.2.0-el8-x86_64/lib64"
+
+# Capture builds the DF mean field (cycle 0 only) and the LAS RDM guess.
+[stages.capture]
+walltime = "02:00:00"
+ompthreads = 16
+
+# Prepare runs CCSD in each fragment's active space and transpiles.
+[stages.prepare]
+walltime = "01:00:00"
+ompthreads = 8
+
+[stages.solve]
+walltime = "04:00:00"
+ompthreads = 16
+
+# Replay takes the LASSCF orbital step on the full 497-AO basis.
+[stages.replay]
+walltime = "02:00:00"
+ompthreads = 16

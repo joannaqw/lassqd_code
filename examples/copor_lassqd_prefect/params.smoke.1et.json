@@ -1,0 +1,19 @@
+{
+  "run_dir": "~/runs/copor-1et-smoke",
+  "state": "1et",
+  "max_cycles": 1,
+  "shots": 2000,
+  "sampler": "aer",
+  "transpile_target": "unmapped",
+  "sci_solver": "fulqrum",
+  "sqd": {
+    "max_iterations": 1,
+    "num_batches": 2,
+    "samples_per_batch": 30,
+    "max_dim": 40
+  },
+  "hpc_target": "local",
+  "block_prefix": "copor",
+  "watch_poll_interval": 5.0,
+  "timeouts": {"capture": 7200, "prepare": 3600, "solve": 3600, "replay": 7200}
+}
