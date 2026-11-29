@@ -108,12 +108,13 @@ first divergence between two run directories.
 [copor_lassqd_prefect/](copor_lassqd_prefect/README.md): the same Prefect + QCSC
 workflow as `hchain_lassqd_prefect`, applied to [Co(por)O(H₂O)]⁺ (497 AOs,
 density-fitted). Fragment A is (14e,10o) on Co–O and the pyrrole-N σ donors.
-Fragment B is (12e,12o) on the porphyrin π system. It runs in two spin states,
+Fragment B is (26e,24o), the full porphyrin π system (48 qubits, so sampling
+runs on IBM hardware). It runs in two spin states,
 `3et` and `1et`. Only the problem definition differs from the H-chain example;
 the flow, workers and records are the same files.
 
 - Inputs: `geometry.xyz`; `rhf.chk` (the shared mean field); one molden file of converged LASSCF initial orbitals
   per state; `settings.py` (basis, fragments, states, SQD settings);
   `blocks.scc.toml` (same cluster as the H-chain's, with `block_prefix =
-  "copor"`); `params.{smoke,slurm,runtime}.{3et,1et}.json`.
+  "copor"`); `params.runtime.{3et,1et}.json`.
 - Outputs: as for `hchain_lassqd_prefect`, one run directory per state.

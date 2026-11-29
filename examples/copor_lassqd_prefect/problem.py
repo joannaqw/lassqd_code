@@ -1,7 +1,7 @@
 """The molecular problem: [Co(por)O(H2O)]+, its LAS object, circuits and compilation.
 
 Two fragments: A is (14e,10o) on Co-O and the pyrrole-N sigma donors, B is
-(12e,12o) on the porphyrin pi system. The spin state, ``"3et"`` or ``"1et"``,
+(26e,24o), the full porphyrin pi system. The spin state, ``"3et"`` or ``"1et"``,
 comes from the run's ``params.json``; see ``settings.STATES``.
 
 This module imports mrh, PySCF, ffsim and Qiskit. It must **never** import
@@ -280,7 +280,7 @@ def select_active_orbitals(
 
     Each fragment with ``N`` active electrons in ``n`` orbitals takes exactly
     ``N / 2`` doubly occupied and ``n - N / 2`` virtual orbitals (A: 7 + 3,
-    B: 6 + 6), so the window's charge distribution is the LAS one. (Choosing
+    B: 13 + 11), so the window's charge distribution is the LAS one. (Choosing
     the split by overlap alone gave A 8 doubly occupied orbitals, i.e. 16
     electrons, and LAS then started from a Co-O -> porphyrin charge transfer.)
     Fragments are filled in order, each from what the previous ones left. The
@@ -333,14 +333,15 @@ def load_initial_orbitals(mol: gto.Mole, state: str) -> np.ndarray:
     """The orbitals of ``settings.INITIAL_ORBITALS[state]``, checked against ``mol``.
 
     The molden file must describe this molecule in this basis and AO order, with
-    the orbitals ordered (doubly occupied, active A, active B, virtual) as LAS
-    expects. Each check fails loudly rather than letting a mismatched file start
-    a run:
+    the orbitals ordered (doubly occupied, active A, active B, virtual) for the
+    active spaces ``settings.MOLDEN_NCAS_SUB``. Each fragment is then enlarged
+    to ``settings.NCAS_SUB`` (:func:`_enlarge_fragments`). Each check fails
+    loudly rather than letting a mismatched file start a run:
 
     * same elements and coordinates (to 1e-6 Bohr), and the same AO overlap
       matrix (to 1e-6), so the basis and AO order match;
     * occupations 2 in the core, 0 in the virtuals, and each fragment's window
-      holding that fragment's LAS electron count;
+      holding ``settings.MOLDEN_NELEC_SUB`` electrons;
     * each active orbital has most of its Mulliken weight on its own
       fragment's ``settings.FRAG_AOS``.
 
@@ -367,38 +368,109 @@ def load_initial_orbitals(mol: gto.Mole, state: str) -> np.ndarray:
     if np.abs(gto.intor_cross("int1e_ovlp", mmol, mol) - ovlp).max() > 1e-6:
         raise ValueError(f"{path.name}: basis or AO order differs from settings")
 
-    spec = state_settings(state)
-    nelec_sub = [sum(n) for n in spec["nelecas_sub"]]
-    ncore = (mol.nelectron - sum(nelec_sub)) // 2
-    bounds = np.cumsum([ncore, *settings.NCAS_SUB])
+    # The file's own layout (settings.MOLDEN_NCAS_SUB / MOLDEN_NELEC_SUB).
+    ncas_file, nelec_file = settings.MOLDEN_NCAS_SUB, settings.MOLDEN_NELEC_SUB
+    ncore = (mol.nelectron - sum(nelec_file)) // 2
+    bounds = np.cumsum([ncore, *ncas_file])
     if np.abs(occ[:ncore] - 2).max() > 1e-4 or np.abs(occ[bounds[-1] :]).max() > 1e-4:
         raise ValueError(
             f"{path.name}: expected {ncore} doubly occupied orbitals, then "
-            f"{sum(settings.NCAS_SUB)} active, then empty virtuals"
+            f"{sum(ncas_file)} active, then empty virtuals"
         )
-    for ifrag, nelec in enumerate(nelec_sub):
+    for ifrag, nelec in enumerate(nelec_file):
         window = slice(bounds[ifrag], bounds[ifrag + 1])
         if abs(occ[window].sum() - nelec) > 1e-2:
             raise ValueError(
                 f"{path.name}: fragment {ifrag} orbitals hold "
                 f"{occ[window].sum():.3f} electrons, expected {nelec}"
             )
-        weights = []
-        for aos in settings.FRAG_AOS:
-            sc = ovlp @ mo[:, window]
-            weights.append((mo[aos, window] * sc[aos]).sum(axis=0))
+
+    # Loewdin orthonormalization, C (C^T S C)^(-1/2).
+    values, vectors = np.linalg.eigh(mo.T @ ovlp @ mo)
+    mo = mo @ (vectors * values**-0.5) @ vectors.T
+
+    mo = _enlarge_fragments(mol, state, mo, ncore, bounds, path.name)
+    _check_fragment_localization(mol, state, mo, path.name)
+    return mo
+
+
+def _enlarge_fragments(mol, state, mo, ncore, bounds, name) -> np.ndarray:
+    """Grow each fragment from the file's active space to ``settings.NCAS_SUB``.
+
+    A fragment that needs ``d`` more electron pairs and ``v`` more empty
+    orbitals takes the ``d`` core and ``v`` virtual orbitals with the most
+    overlap with its ``settings.ACTIVE_REFERENCE`` (rotations within the core
+    and within the virtuals, which leave the core density unchanged). The
+    selection must be clear-cut: each chosen orbital's overlap above 0.5 and
+    the next one's below.
+
+    Returns:
+        The orbitals ``(core, active A, active B, virtual)`` for NCAS_SUB.
+    """
+    spec = state_settings(state)
+    log = logger.new_logger(mol, logger.INFO)
+    core, virt = mo[:, :ncore], mo[:, bounds[-1] :]
+    blocks = []
+    for ifrag, (ncas, (na, nb), reference) in enumerate(
+        zip(settings.NCAS_SUB, spec["nelecas_sub"], settings.ACTIVE_REFERENCE)
+    ):
+        block = mo[:, bounds[ifrag] : bounds[ifrag + 1]]
+        extra_e = na + nb - settings.MOLDEN_NELEC_SUB[ifrag]
+        extra_o = ncas - settings.MOLDEN_NCAS_SUB[ifrag]
+        ndocc, nvirt = extra_e // 2, extra_o - extra_e // 2
+        if extra_e % 2 or ndocc < 0 or nvirt < 0:
+            raise ValueError(
+                f"{name}: cannot grow fragment {ifrag} from "
+                f"({settings.MOLDEN_NELEC_SUB[ifrag]}e,"
+                f"{settings.MOLDEN_NCAS_SUB[ifrag]}o) to ({na + nb}e,{ncas}o)"
+            )
+        if ndocc or nvirt:
+            projector = reference_projector(mol, reference)
+            values_d, vectors_d = _overlap_spectrum(core, projector)
+            values_v, vectors_v = _overlap_spectrum(virt, projector)
+            log.info(
+                "fragment %d: adding %d core orbitals, overlaps %s (next %s), "
+                "and %d virtual orbitals, overlaps %s (next %s)",
+                ifrag,
+                ndocc,
+                np.round(values_d[:ndocc], 3).tolist(),
+                np.round(values_d[ndocc : ndocc + 1], 3).tolist(),
+                nvirt,
+                np.round(values_v[:nvirt], 3).tolist(),
+                np.round(values_v[nvirt : nvirt + 1], 3).tolist(),
+            )
+            for kind, vals, n in (("core", values_d, ndocc), ("virtual", values_v, nvirt)):
+                if (n and vals[n - 1] < 0.5) or (len(vals) > n and vals[n] > 0.5):
+                    raise ValueError(
+                        f"{name}: no clear choice of {n} {kind} orbitals for "
+                        f"fragment {ifrag} (overlaps {np.round(vals[: n + 1], 3).tolist()})"
+                    )
+            block = np.hstack(
+                [block, core @ vectors_d[:, :ndocc], virt @ vectors_v[:, :nvirt]]
+            )
+            core, virt = core @ vectors_d[:, ndocc:], virt @ vectors_v[:, nvirt:]
+        blocks.append(block)
+    return np.hstack([core, *blocks, virt])
+
+
+def _check_fragment_localization(mol, state, mo, name) -> None:
+    """Each active orbital must sit mostly on its own fragment's FRAG_AOS."""
+    spec = state_settings(state)
+    ncore = (mol.nelectron - sum(sum(n) for n in spec["nelecas_sub"])) // 2
+    bounds = np.cumsum([ncore, *settings.NCAS_SUB])
+    ovlp = mol.intor_symmetric("int1e_ovlp")
+    for ifrag in range(settings.NFRAGS):
+        window = mo[:, bounds[ifrag] : bounds[ifrag + 1]]
+        sc = ovlp @ window
+        weights = [(window[aos] * sc[aos]).sum(axis=0) for aos in settings.FRAG_AOS]
         own = weights[ifrag]
         if own.min() < 0.5 or any(
             (own <= w).any() for j, w in enumerate(weights) if j != ifrag
         ):
             raise ValueError(
-                f"{path.name}: fragment {ifrag} orbitals are not localized on "
+                f"{name}: fragment {ifrag} orbitals are not localized on "
                 f"settings.FRAG_AOS[{ifrag}] (weights {np.round(own, 3).tolist()})"
             )
-
-    # Loewdin orthonormalization, C (C^T S C)^(-1/2).
-    values, vectors = np.linalg.eigh(mo.T @ ovlp @ mo)
-    return mo @ (vectors * values**-0.5) @ vectors.T
 
 
 def build_las(mf: scf.hf.RHF, state: str):

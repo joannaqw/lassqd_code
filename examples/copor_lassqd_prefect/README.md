@@ -15,8 +15,8 @@ to run it.
 | Basis | Co def2-TZVP, O def2-SVPD, C/N/H def2-SVP (497 AOs) |
 | Mean field | density-fitted (`def2-universal-jkfit`) closed-shell RHF, shared by both states, shipped as [`rhf.chk`](rhf.chk) |
 | Fragment A | (14e,10o): Co–O unit and the pyrrole-N σ donors |
-| Fragment B | (12e,12o): the porphyrin π system |
-| Qubits | 20 (A) and 24 (B) |
+| Fragment B | (26e,24o): the full porphyrin π system |
+| Qubits | 20 (A) and 48 (B); fragment B can only be sampled on hardware |
 
 ### Fragments
 
@@ -25,9 +25,9 @@ Atom indices are zero-based, in the order of `geometry.xyz` (0 Co, 1 oxo O,
 
 | | Fragment A: Co–O + σ donors | Fragment B: porphyrin π |
 | --- | --- | --- |
-| Active space | 14 electrons in 10 orbitals | 12 electrons in 12 orbitals |
+| Active space | 14 electrons in 10 orbitals | 26 electrons in 24 orbitals |
 | AOs it is localized on (`settings.FRAG_AOS`) | all 45 Co AOs, all 23 AOs of the oxo O (atom 1), and the in-plane (non-p_z) AOs of the four pyrrole N (atoms 7, 10, 16, 20); 116 AOs | 2p_z and 3p_z of the 24 porphyrin C/N atoms (atoms 3–26); 48 AOs |
-| Orbitals it ends up with | 5 Co 3d, 3 oxo O 2p, and 2 N σ-donor combinations | 12 porphyrin π/π* |
+| Orbitals it ends up with | 5 Co 3d, 3 oxo O 2p, and 2 N σ-donor combinations | all 24 porphyrin π/π* (26 π electrons of the porphyrin dianion) |
 | Selection reference (`settings.ACTIVE_REFERENCE`) | MINAO Co 3d, oxo O 2p, N 2p_x/2p_y | MINAO C/N 2p_z |
 
 The water ligand and the porphyrin H atoms are in neither fragment; their
@@ -42,10 +42,10 @@ of fragment wavefunctions, each label also fixes **each fragment's** spin
 (`spin_sub`), not just the total. Select one per run with `"state"` in the
 parameters file.
 
-| `state` | Whole molecule (2S+1) | Fragment A (14e,10o) | Fragment B (12e,12o) | `spin_sub` |
+| `state` | Whole molecule (2S+1) | Fragment A (14e,10o) | Fragment B (26e,24o) | `spin_sub` |
 | --- | --- | --- | --- | --- |
-| `3et` | triplet, S = 1 | triplet: 8α 6β, S = 1 | singlet: 6α 6β, S = 0 | (3, 1) |
-| `1et` | singlet, S = 0 | singlet: 7α 7β, S = 0 | singlet: 6α 6β, S = 0 | (1, 1) |
+| `3et` | triplet, S = 1 | triplet: 8α 6β, S = 1 | singlet: 13α 13β, S = 0 | (3, 1) |
+| `1et` | singlet, S = 0 | singlet: 7α 7β, S = 0 | singlet: 13α 13β, S = 0 | (1, 1) |
 
 So `3et` is specifically the triplet with both unpaired electrons on Co–O and a
 closed-shell porphyrin. A triplet with one unpaired electron on each fragment
@@ -69,7 +69,7 @@ from the RHF in two steps (`Problem.mo_initial`):
    (`settings.ACTIVE_REFERENCE`): Co 3d, oxo O 2p and the pyrrole-N in-plane 2p
    for A, porphyrin 2p_z for B. Each fragment takes exactly as many doubly
    occupied orbitals as its LAS electron count allows (A: 7 doubly occupied + 3
-   virtual; B: 6 + 6), so the starting charge distribution is the LAS one. These
+   virtual; B: 13 + 11), so the starting charge distribution is the LAS one. These
    rotations leave the RHF density unchanged. The capture stage logs the
    overlaps.
 2. **Localization** (`mrh ... lasscf_guess.localize_init_guess` with
@@ -98,15 +98,24 @@ by the collaborators, one molden file per state (`settings.INITIAL_ORBITALS`):
 | `3et` | `PCoO_TPSSh_modest_gasopt_triplet_3et_LASSCF_10o12o.molden` |
 | `1et` | `PCoO_TPSSh_modest_gasopt_triplet_1et_LASSCF_10o12o.molden` |
 
-Each file has the same geometry, basis and AO order as `settings.py`, with
+Each file has the same geometry, basis and AO order as `settings.py`. It comes
+from a smaller LASSCF, A (14e,10o) + B (12e,12o) (`settings.MOLDEN_NCAS_SUB`):
 columns 0–88 doubly occupied, 89–98 fragment A, 99–110 fragment B, and the rest
 virtual. `problem.load_initial_orbitals` checks all of this when it loads a
 file: the atoms and coordinates, the AO overlap matrix, the core/virtual
-occupations, each fragment's electron count (14 and 12), and that each active
-orbital sits mostly on its own fragment's `FRAG_AOS`. It then
+occupations, and each fragment's electron count (14 and 12). It then
 Loewdin-orthonormalizes the orbitals, because molden's printed precision leaves
-errors of about 1e-8. The orbitals are used as they are, with no AVAS
-selection and no localization. The RHF still supplies the mean field, and
+errors of about 1e-8.
+
+Fragment B is then **enlarged to the full π system (26e,24o)**. The 7 core
+orbitals and 5 virtual orbitals with the most porphyrin 2p_z character are
+moved into B, next to its 12 LASSCF orbitals. The choice is clear-cut: the
+chosen orbitals' overlaps with the 2p_z reference are 0.90–0.99 (core) and
+0.88–0.93 (virtual), and the next ones are 0.14 and 0.05. The loader refuses any
+selection without such a gap. These are rotations within the core and within
+the virtuals, so the core density is unchanged. Finally every active orbital
+must sit mostly on its own fragment's `FRAG_AOS`. The capture log prints the
+overlaps. Fragment A's 10 orbitals are used as they are. The RHF still supplies the mean field, and
 `e_rhf` in `problem.json` is still its energy; see below.
 
 ### The mean field (`rhf.chk`)
@@ -181,31 +190,32 @@ H-chain.
 .venv/bin/python create_blocks.py --config blocks.scc.toml --dry-run   # inspect first
 .venv/bin/python create_blocks.py --config blocks.scc.toml
 
-# One run per spin state; each has its own run directory.
-.venv/bin/python exec.py params.slurm.3et.json
-.venv/bin/python exec.py params.slurm.1et.json
+# One run per spin state; each has its own run directory. Sampling is on
+# IBM hardware (see below).
+.venv/bin/python exec.py params.runtime.3et.json
+.venv/bin/python exec.py params.runtime.1et.json
 ```
 
-The parameter files mirror the H-chain's, one per state:
+Fragment B has 48 qubits, so **sampling has to run on IBM hardware**
+(`params.runtime.{3et,1et}.json`). Aer's statevector simulator cannot hold 48
+qubits, so this example has no Aer parameter files and no local smoke test,
+unlike the H-chain's `params.smoke.json`, `params.slurm.json` and
+`params.local.json`.
 
-| H-chain | This example | What it is |
-| --- | --- | --- |
-| `params.smoke.json` | `params.smoke.{3et,1et}.json` | `hpc_target = "local"`, 1 macrocycle, small SQD |
-| `params.slurm.json` | `params.slurm.{3et,1et}.json` | Slurm jobs, Aer sampler, up to 10 macrocycles |
-| `params.runtime.json` | `params.runtime.{3et,1et}.json` | Slurm jobs, IBM hardware (needs a saved IBM Quantum account) |
+For the runtime path:
 
-There is no `params.local.json`. A full run with every stage on one machine
-is not practical at this size.
-
-**The smoke test needs a compute node.** Its stages run as local processes and
-need about 50 GB of memory (`settings.MAX_MEMORY`) and 16 threads, so run it in
-an allocation (for example `salloc -p cpu-low -A general -c 16 --mem=64G`), not
-on a login node:
-
-```sh
-.venv/bin/python create_blocks.py --config blocks.scc.toml --hpc-target local
-.venv/bin/python exec.py params.smoke.3et.json
-```
+- **An IBM Quantum account must be saved** (`QiskitRuntimeService.save_account`)
+  where both the flow process and the prepare jobs can read it, since the
+  prepare stage compiles for the backend.
+- **The backend is `ibm_torino`.** To use another one, change `runtime_backend`
+  in `blocks.scc.toml` and `transpile_target` in both params files.
+- **Start with one macrocycle,** `exec.py params.runtime.3et.json
+  --max-cycles 1`, then rerun without the flag to continue in the same run
+  directory.
+- **Each macrocycle uses 10,000 shots per fragment.** The SQD settings are the
+  defaults in `settings.SQD_DEFAULTS` (`samples_per_batch` 100, `max_dim` 150).
+  Raise them through `"sqd"` in the params file if fragment B needs larger
+  subspaces.
 
 Each state gets its own run directory (`~/runs/copor-<state>-<target>`), and
 every record, energy and job log for that run goes there. `energies.csv` holds
@@ -214,11 +224,9 @@ directory resumes at the first macrocycle that has no committed `cycle.json`.
 A run directory is tied to the code and input files that started it (see
 `problem.json`), so after changing them use a new one.
 
-For a classical LASSCF reference from the same initial orbitals and mean field:
-
-```sh
-.venv/bin/python serial.py --classical-reference --state 3et --run-dir ~/runs/copor-3et-slurm
-```
+`serial.py --classical-reference` is not usable at this size. It solves each
+fragment exactly, and fragment B's (26e,24o) space has about 6×10¹²
+determinants.
 
 ## Input files
 
@@ -274,7 +282,8 @@ changes for RCC.
   file doesn't need it).
 - `blocks.scc.toml`: `block_prefix = "copor"` and longer walltimes;
   `blocks.rcc.toml` for Midway3.
-- `params.{smoke,slurm,runtime}.{3et,1et}.json` in place of `params.*.json`.
+- `params.runtime.{3et,1et}.json` in place of `params.*.json`; no Aer or local
+  parameter files, because fragment B has 48 qubits.
 
 Every other file (the flow, the workers, records, manifests, `compare_runs.py`,
 `pyproject.toml`, `uv.lock`) is identical to the H-chain example's.
