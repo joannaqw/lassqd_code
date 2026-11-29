@@ -102,3 +102,18 @@ first divergence between two run directories.
   - `jobs/<stage>/`: each logical job's rendered script, its logs and its result
     manifest, which lists every record it produced with that record's size and
     SHA-256.
+
+## copor_lassqd_prefect
+
+[copor_lassqd_prefect/](copor_lassqd_prefect/README.md): the same Prefect + QCSC
+workflow as `hchain_lassqd_prefect`, applied to [Co(por)O(H₂O)]⁺ (497 AOs,
+density-fitted). Fragment A is (14e,10o) on Co–O and the pyrrole-N σ donors.
+Fragment B is (12e,12o) on the porphyrin π system. It runs in two spin states,
+`3et` and `1et`. Only the problem definition differs from the H-chain example;
+the flow, workers and records are the same files.
+
+- Inputs: `geometry.xyz`; `rhf.chk` (the shared mean field); one molden file of converged LASSCF initial orbitals
+  per state; `settings.py` (basis, fragments, states, SQD settings);
+  `blocks.scc.toml` (same cluster as the H-chain's, with `block_prefix =
+  "copor"`); `params.{smoke,slurm,runtime}.{3et,1et}.json`.
+- Outputs: as for `hchain_lassqd_prefect`, one run directory per state.
