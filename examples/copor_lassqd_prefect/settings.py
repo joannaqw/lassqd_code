@@ -44,9 +44,16 @@ MAX_MEMORY = 50_000
 NFRAGS = 2
 NCAS_SUB = (10, 12)
 
-# Fragment A: all Co AOs, all AOs of the oxo O (atom 1) and the in-plane AOs of
-# the four pyrrole N. Fragment B: 2pz and 3pz of the 24 porphyrin C/N atoms.
-# Zero-based AO indices for the basis above (497 AOs); problem.py checks them.
+# Fragment definitions, as zero-based AO indices for the basis above (497 AOs;
+# problem.check_fragment_aos checks them). Atoms in geometry.xyz order: 0 Co,
+# 1 oxo O, 3-26 porphyrin C/N (N at 7, 10, 16, 20), 2 and 27-37 porphyrin H,
+# 38-40 the axial water. Water and H belong to neither fragment.
+#   A, Co-O + sigma donors (14e,10o): all 45 Co AOs (0-44), all 23 AOs of the
+#      oxo O (45-67), and the in-plane (non-p_z) AOs of the four pyrrole N.
+#      Ends up as 5 Co 3d, 3 oxo O 2p and 2 N sigma-donor orbitals.
+#   B, porphyrin pi (12e,12o): 2p_z and 3p_z of the 24 porphyrin C/N atoms.
+#      Ends up as 12 porphyrin pi/pi* orbitals.
+# The porphyrin lies roughly in the xy plane, so p_z is the pi system.
 FRAG_AOS = (
     list(range(68))
     + [129, 130, 131, 132, 133, 135, 136, 138, 139, 140, 141, 142]
@@ -75,12 +82,38 @@ ACTIVE_REFERENCE = (
     ((tuple(range(3, 27)), "2p", ("z",)),),
 )
 
-# Per state: mol.spin (2S), active electrons (alpha, beta) per fragment, and
-# fragment multiplicities 2S+1.
+# Initial orbitals per state: converged LASSCF orbitals from the collaborators,
+# as molden files next to this module (same geometry, basis and AO order; see
+# problem.load_initial_orbitals for the checks). Columns 0-88 are doubly
+# occupied, 89-98 fragment A, 99-110 fragment B, the rest virtual. Set a state to
+# None to build its guess from the RHF instead (problem.select_active_orbitals
+# followed by localization).
+# The closed-shell DF RHF both states share, shipped as an input rather than
+# solved in every run: this RHF has several nearly degenerate solutions and
+# does not reliably converge from PySCF's default guess. Cycle 0's capture
+# copies it into the run directory. Set to None to solve the RHF instead.
+# The LAS energies do not depend on it when INITIAL_ORBITALS is set: it only
+# supplies e_rhf in problem.json, not the orbitals.
+MEAN_FIELD = "rhf.chk"
+
+INITIAL_ORBITALS = {
+    "3et": "PCoO_TPSSh_modest_gasopt_triplet_3et_LASSCF_10o12o.molden",
+    "1et": "PCoO_TPSSh_modest_gasopt_triplet_1et_LASSCF_10o12o.molden",
+}
+
+# The two LAS states, named as the collaborators name them. The leading number
+# is the molecule's total spin multiplicity 2S+1. A LAS wavefunction is a
+# product of fragment wavefunctions, so each state also fixes every fragment's
+# spin (spin_sub = 2S+1 per fragment) and its (alpha, beta) electrons, at the
+# maximal spin projection M_S = S. "spin" is the total 2S, recorded in
+# problem.json; both states share one closed-shell RHF (mol.spin = 0) as the
+# starting point, and LAS imposes the spins below.
 STATES = {
-    # A (14e,10o) triplet + B (12e,12o) singlet
+    # Triplet (S = 1): A triplet, 8 alpha + 6 beta; B closed-shell singlet.
+    # Both unpaired electrons on Co-O. (A triplet with one unpaired electron on
+    # each fragment, i.e. a porphyrin radical, would be spin_sub = (2, 2).)
     "3et": {"spin": 2, "nelecas_sub": ((8, 6), (6, 6)), "spin_sub": (3, 1)},
-    # A (14e,10o) singlet + B (12e,12o) singlet
+    # Singlet (S = 0): A singlet, 7 alpha + 7 beta; B singlet, 6 alpha + 6 beta.
     "1et": {"spin": 0, "nelecas_sub": ((7, 7), (6, 6)), "spin_sub": (1, 1)},
 }
 
@@ -117,7 +150,14 @@ CONV_TOL = 1e-6
 # Modules and data whose contents define the numerical problem. problem.json records
 # their digests so a worker built from a different revision is detected rather
 # than silently mixed into a run.
-PROBLEM_MODULES = ("settings.py", "problem.py", "sqd_settings.py", "geometry.xyz")
+PROBLEM_MODULES = (
+    "settings.py",
+    "problem.py",
+    "sqd_settings.py",
+    "geometry.xyz",
+    *([MEAN_FIELD] if MEAN_FIELD else []),
+    *sorted(f for f in INITIAL_ORBITALS.values() if f),
+)
 
 
 def _root() -> list[np.random.Generator]:

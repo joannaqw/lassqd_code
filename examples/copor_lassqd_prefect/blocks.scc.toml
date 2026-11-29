@@ -1,12 +1,20 @@
-# Prefect block configuration for the cluster this example was validated on
-# ("scc"): CPU partitions cpu-{debug,low,mid,high} of 5 nodes with 192 CPUs and
-# 772 GB each, Slurm accounting through slurmdbd, and no "module" command.
+# Prefect block configuration for the "scc" cluster, the same one the H-chain
+# example's blocks.scc.toml targets: CPU partitions cpu-{debug,low,mid,high} of
+# 5 nodes with 192 CPUs and 772 GB each, Slurm accounting through slurmdbd, and
+# no "module" command. Partition and account are copied from that file.
+#
+# Differences from ../hchain_lassqd_prefect/blocks.scc.toml, all because this
+# problem is larger (497 AOs, 20- and 24-qubit fragments, DF mean field):
+#   * block_prefix = "copor". It must match "block_prefix" in params.*.json.
+#     It also keeps these blocks apart from the H-chain's "lassqd" blocks, which
+#     point at the H-chain directory and its .venv.
+#   * Longer walltimes and more threads; see the per-stage notes.
 #
 # python and worker_dir default to this example's own directory and its .venv,
 # so an unmodified checkout needs no edit here. Set them if the flow process and
 # the compute nodes see the example at different paths.
 hpc_target = "slurm"
-block_prefix = "lassqd"
+block_prefix = "copor"
 
 # This cluster does require an --account, and cpu-debug is restricted to the
 # "admin" account (scontrol show partition shows AllowAccounts per partition).
@@ -15,7 +23,8 @@ block_prefix = "lassqd"
 # account/partition combination specified".
 partition = "cpu-low"
 account = "general"
-# Profile-wide, because HPCProfileBlock.slurm_memory is not per-stage.
+# Profile-wide, because HPCProfileBlock.slurm_memory is not per-stage. Keep
+# settings.MAX_MEMORY (50000 MB) below it.
 memory = "64G"
 
 # Backend of the QiskitRuntimeConfig block, for sampler = "runtime". Comment it
@@ -27,20 +36,29 @@ runtime_backend = "ibm_torino"
 # else: QCSC's Slurm template has no module or profile step.
 [environments]
 
-[stages.capture]
-walltime = "00:30:00"
-ompthreads = 8
+# Walltimes are about 10x the stage times measured on UChicago Midway3 with
+# these thread counts (capture 30 s in cycle 0 including the DF RHF, prepare
+# 30 s, each solve under 15 s, replay 3.5 min with the default SQD settings).
+# They stay below the timeouts in params.*.json.
 
+# Capture builds the DF mean field (cycle 0 only) and the LAS RDM guess.
+[stages.capture]
+walltime = "01:00:00"
+ompthreads = 16
+
+# Prepare runs CCSD in each fragment's active space and transpiles.
 [stages.prepare]
 walltime = "00:30:00"
 ompthreads = 8
 
-# The fragment solves carry the numerical cost, and are where a collective MPI
-# job would raise num_nodes.
+# The fragment solves are where a collective MPI job would raise num_nodes.
+# Larger "sqd" settings in params.json (samples_per_batch, max_dim) make this
+# the expensive stage.
 [stages.solve]
-walltime = "02:00:00"
+walltime = "04:00:00"
 ompthreads = 16
 
+# Replay takes the LASSCF orbital step on the full 497-AO basis.
 [stages.replay]
-walltime = "00:30:00"
-ompthreads = 8
+walltime = "01:00:00"
+ompthreads = 16

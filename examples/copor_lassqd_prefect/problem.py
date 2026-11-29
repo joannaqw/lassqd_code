@@ -14,7 +14,6 @@ needs in ``sqd_settings.py``.
 
 from __future__ import annotations
 
-import itertools
 import json
 import os
 from dataclasses import dataclass
@@ -48,14 +47,19 @@ def state_settings(state: str) -> dict:
         ) from None
 
 
-def build_molecule(state: str) -> gto.Mole:
-    """[Co(por)O(H2O)]+ with ``mol.spin`` set by ``state``."""
+def build_molecule() -> gto.Mole:
+    """[Co(por)O(H2O)]+, closed shell (``mol.spin = 0``) for the RHF reference.
+
+    Both states use this molecule and its RHF. The spin of the LAS state comes
+    from ``nelecas_sub`` and ``spin_sub`` (``settings.STATES``), not from
+    ``mol.spin``; mrh builds a 3et LAS on it without complaint.
+    """
     return gto.M(
         atom="\n".join(settings.GEOMETRY),
         unit="Angstrom",
         basis=settings.BASIS,
         charge=settings.CHARGE,
-        spin=state_settings(state)["spin"],
+        spin=0,
         max_memory=settings.MAX_MEMORY,
         verbose=0,
     )
@@ -81,7 +85,16 @@ def check_fragment_aos(mol: gto.Mole) -> None:
 def build_mean_field(
     mol: gto.Mole, chkfile: str | os.PathLike | None = None
 ) -> scf.hf.RHF:
-    """Density-fitted RHF (singlet) or ROHF (triplet) for ``mol``, cached in ``chkfile``.
+    """Density-fitted closed-shell RHF for ``mol``, cached in ``chkfile``.
+
+    Read from ``chkfile`` if it exists, else from the shipped
+    ``settings.MEAN_FIELD`` (and copied to ``chkfile``), else solved. Solving
+    is a fallback: from PySCF's default guess this RHF does not reliably
+    converge.
+
+    One RHF serves both states, so 3et and 1et start from the same orbitals.
+    (A 3et ROHF is a different state here: it puts one unpaired electron on the
+    porphyrin pi system, while 3et has both on Co-O.)
 
     Without the cache every job of every macrocycle reruns RHF, and a capture
     job at 8 threads and a replay job at 16 can differ in the last bits of
@@ -99,18 +112,23 @@ def build_mean_field(
     Raises:
         RuntimeError: If the mean field does not converge.
     """
-    # scf.RHF gives ROHF for mol.spin > 0; the LAS core must be doubly occupied.
     mf = scf.RHF(mol).density_fit(auxbasis=settings.AUXBASIS)
     mf.max_memory = settings.MAX_MEMORY
     mf.max_cycle = 200
     mf.level_shift = 0.2
-    if chkfile is not None and Path(chkfile).exists():
-        stored = lib.chkfile.load(str(chkfile), "scf")
+    source = chkfile if chkfile is not None and Path(chkfile).exists() else None
+    if source is None and settings.MEAN_FIELD:
+        # The shipped mean field (see settings.MEAN_FIELD).
+        source = Path(__file__).parent / settings.MEAN_FIELD
+    if source is not None:
+        stored = lib.chkfile.load(str(source), "scf")
         mf.mo_coeff = np.asarray(stored["mo_coeff"])
         mf.mo_energy = np.asarray(stored["mo_energy"])
         mf.mo_occ = np.asarray(stored["mo_occ"])
         mf.e_tot = float(stored["e_tot"])
         mf.converged = True
+        if chkfile is not None and not Path(chkfile).exists():
+            _save_mean_field(mf, chkfile)
         return mf
     mf.kernel()
     if not mf.converged:
@@ -145,7 +163,7 @@ class Problem:
 
     Attributes:
         mol: The molecule.
-        mf: The converged RHF/ROHF reference.
+        mf: The converged closed-shell RHF reference.
         las: mrh's RDM-based LASSCF object for this fragmentation.
         state: ``"3et"`` or ``"1et"``.
     """
@@ -159,14 +177,25 @@ class Problem:
     def mo_initial(self) -> np.ndarray:
         """Localized initial orbitals, which only macrocycle 0 needs.
 
-        :func:`select_active_orbitals` first moves the orbitals with Co 3d /
+        If ``settings.INITIAL_ORBITALS`` names a molden file for this state,
+        its orbitals are used as they are (:func:`load_initial_orbitals`); they
+        are already LASSCF orbitals localized on the fragments.
+
+        Otherwise :func:`select_active_orbitals` first moves the orbitals with Co 3d /
         oxo O 2p (A) and porphyrin p_z (B) character into the active window;
         localizing the canonical HOMO/LUMO window directly gives porphyrin pi,
         diffuse and water orbitals in fragment A. The window is then split into
         fragments by ``settings.FRAG_AOS`` without touching the inactive and
         virtual orbitals (``freeze_cas_spaces=True``).
         """
-        mo, _ = select_active_orbitals(self.mf, self.state)
+        if settings.INITIAL_ORBITALS.get(self.state):
+            mo = load_initial_orbitals(self.mol, self.state)
+            overlap = mo.T @ self.mf.get_ovlp() @ mo
+            np.testing.assert_allclose(
+                overlap, np.eye(mo.shape[1]), atol=1e-10, rtol=0
+            )
+            return mo
+        mo = select_active_orbitals(self.mf, self.state)
         # No mo_occ: with it, mrh forces each fragment to its nominal number of
         # doubly occupied orbitals, which moved an N sigma orbital into B and a
         # pi* into A for 1et. The window's orbitals are split by FRAG_AOS only;
@@ -191,6 +220,7 @@ class Problem:
             "state": self.state,
             "charge": settings.CHARGE,
             "spin": spec["spin"],
+            "mean_field": "closed-shell RHF, shared by both states",
             "basis": dict(settings.BASIS),
             "auxbasis": settings.AUXBASIS,
             "natoms": self.mol.natm,
@@ -238,110 +268,137 @@ def _overlap_spectrum(coeff: np.ndarray, projector: np.ndarray):
 
 def select_active_orbitals(
     mf: scf.hf.RHF, state: str, verbose: bool = True
-) -> tuple[np.ndarray, np.ndarray]:
-    """Build the active window from the mean field, AVAS-style, fragment by fragment.
+) -> np.ndarray:
+    """Build the active window from the RHF orbitals, AVAS-style, per fragment.
 
     Localizing the canonical HOMO/LUMO window directly gives porphyrin pi,
     diffuse and water orbitals in fragment A, and picking whole canonical MOs
     is no better because the Co 3d character is spread over many of them. So,
     as in AVAS, the doubly occupied and the virtual spaces are each rotated
     into the orbitals of greatest overlap with a fragment's
-    ``settings.ACTIVE_REFERENCE``. Rotations within those spaces, and within
-    the singly occupied space, leave the mean-field determinant unchanged.
+    ``settings.ACTIVE_REFERENCE``, which leaves the RHF determinant unchanged.
 
-    * Every SOMO is active, and goes to the fragment on whose reference it has
-      the larger weight. (The 3et ROHF puts one SOMO on the porphyrin pi
-      system, which is fragment B's.)
-    * The window holds the states' total active electron count, so it gets
-      ``(N_active - n_SOMO) / 2`` doubly occupied orbitals. How they are split
-      between the fragments, and so how many virtuals each fragment gets, is
-      chosen to maximize the summed overlap; LAS imposes the fragment electron
-      counts afterwards.
-    * Fragments are filled in order, each from what the previous ones left.
+    Each fragment with ``N`` active electrons in ``n`` orbitals takes exactly
+    ``N / 2`` doubly occupied and ``n - N / 2`` virtual orbitals (A: 7 + 3,
+    B: 6 + 6), so the window's charge distribution is the LAS one. (Choosing
+    the split by overlap alone gave A 8 doubly occupied orbitals, i.e. 16
+    electrons, and LAS then started from a Co-O -> porphyrin charge transfer.)
+    Fragments are filled in order, each from what the previous ones left. The
+    counts are the same for 3et and 1et; LAS sets the fragment spins.
 
     Returns:
-        The orbitals ``(inactive, active A, active B, virtual)`` and their
-        occupations in the same order.
+        The orbitals ``(inactive, active A, active B, virtual)``.
 
     Raises:
-        ValueError: If the counts cannot be met.
+        ValueError: If ``mf`` is not closed shell, or a fragment's electron
+            count is odd or exceeds twice its orbitals.
     """
     spec = state_settings(state)
     occ = np.asarray(mf.mo_occ)
+    if np.any((occ != 0) & (occ != 2)):
+        raise ValueError("select_active_orbitals needs a closed-shell RHF")
     mo = np.asarray(mf.mo_coeff)
-    docc, somo, virt = (mo[:, occ == v] for v in (2, 1, 0))
-    nelec_act = sum(na + nb for na, nb in spec["nelecas_sub"])
-    nsomo = somo.shape[1]
-    if (nelec_act - nsomo) % 2 or nelec_act < nsomo:
-        raise ValueError(f"{nsomo} SOMOs cannot hold {nelec_act} active electrons")
-    ndocc_total = (nelec_act - nsomo) // 2
-    projectors = [reference_projector(mf.mol, ref) for ref in settings.ACTIVE_REFERENCE]
+    docc, virt = mo[:, occ == 2], mo[:, occ == 0]
     log = logger.new_logger(mf.mol, logger.INFO if verbose else logger.QUIET)
-
-    # SOMOs to fragments by weight.
-    somo_weights = np.array(
-        [np.einsum("ui,uv,vi->i", somo, p, somo) for p in projectors]
-    )
-    somo_frag = somo_weights.argmax(axis=0) if nsomo else np.zeros(0, dtype=int)
-    nslots = [
-        ncas - int(np.count_nonzero(somo_frag == f))
-        for f, ncas in enumerate(settings.NCAS_SUB)
-    ]
-    if min(nslots) < 0:
-        raise ValueError("a fragment has more SOMOs than orbitals")
-
-    # The docc/virt split that maximizes the summed overlap, from each
-    # fragment's spectrum over the whole doubly occupied and virtual spaces.
-    spectra = [
-        (_overlap_spectrum(docc, p)[0], _overlap_spectrum(virt, p)[0])
-        for p in projectors
-    ]
-    best_split, best_score = None, -np.inf
-    for split in itertools.product(*(range(k + 1) for k in nslots)):
-        if sum(split) != ndocc_total:
-            continue
-        score = sum(
-            d_spec[:nd].sum() + v_spec[: k - nd].sum()
-            for (d_spec, v_spec), nd, k in zip(spectra, split, nslots)
-        )
-        if score > best_score:
-            best_split, best_score = split, score
-    if best_split is None:
-        raise ValueError(f"cannot place {ndocc_total} doubly occupied orbitals")
-
-    blocks: list[np.ndarray] = []
-    occ_blocks: list[np.ndarray] = []
-    for ifrag, (projector, ndocc, nslot) in enumerate(
-        zip(projectors, best_split, nslots)
+    blocks = []
+    for ifrag, (ncas, (na, nb), reference) in enumerate(
+        zip(settings.NCAS_SUB, spec["nelecas_sub"], settings.ACTIVE_REFERENCE)
     ):
-        nvirt = nslot - ndocc
+        nelec = na + nb
+        if nelec % 2 or nelec > 2 * ncas:
+            raise ValueError(f"fragment {ifrag}: cannot hold {nelec} electrons")
+        ndocc, nvirt = nelec // 2, ncas - nelec // 2
+        projector = reference_projector(mf.mol, reference)
         values_d, vectors_d = _overlap_spectrum(docc, projector)
         values_v, vectors_v = _overlap_spectrum(virt, projector)
-        mine = somo[:, somo_frag == ifrag]
         log.info(
-            "fragment %d: %d docc overlaps %s (next %s); %d SOMO weights %s; "
-            "%d virt overlaps %s (next %s)",
+            "fragment %d: %d docc overlaps %s (next %s); %d virt overlaps %s (next %s)",
             ifrag,
             ndocc,
             np.round(values_d[:ndocc], 3).tolist(),
             np.round(values_d[ndocc : ndocc + 1], 3).tolist(),
-            mine.shape[1],
-            np.round(somo_weights[ifrag, somo_frag == ifrag], 3).tolist(),
             nvirt,
             np.round(values_v[:nvirt], 3).tolist(),
             np.round(values_v[nvirt : nvirt + 1], 3).tolist(),
         )
         blocks.append(
-            np.hstack([docc @ vectors_d[:, :ndocc], mine, virt @ vectors_v[:, :nvirt]])
+            np.hstack([docc @ vectors_d[:, :ndocc], virt @ vectors_v[:, :nvirt]])
         )
-        occ_blocks.append(np.repeat([2.0, 1.0, 0.0], [ndocc, mine.shape[1], nvirt]))
         docc = docc @ vectors_d[:, ndocc:]
         virt = virt @ vectors_v[:, nvirt:]
-    mo_out = np.hstack([docc, *blocks, virt])
-    occ_out = np.concatenate(
-        [np.full(docc.shape[1], 2.0), *occ_blocks, np.zeros(virt.shape[1])]
-    )
-    return mo_out, occ_out
+    return np.hstack([docc, *blocks, virt])
+
+
+def load_initial_orbitals(mol: gto.Mole, state: str) -> np.ndarray:
+    """The orbitals of ``settings.INITIAL_ORBITALS[state]``, checked against ``mol``.
+
+    The molden file must describe this molecule in this basis and AO order, with
+    the orbitals ordered (doubly occupied, active A, active B, virtual) as LAS
+    expects. Each check fails loudly rather than letting a mismatched file start
+    a run:
+
+    * same elements and coordinates (to 1e-6 Bohr), and the same AO overlap
+      matrix (to 1e-6), so the basis and AO order match;
+    * occupations 2 in the core, 0 in the virtuals, and each fragment's window
+      holding that fragment's LAS electron count;
+    * each active orbital has most of its Mulliken weight on its own
+      fragment's ``settings.FRAG_AOS``.
+
+    Molden prints coefficients to limited precision (orthonormality ~1e-8), so
+    the orbitals are Loewdin-orthonormalized in ``mol``'s metric.
+
+    Raises:
+        ValueError: If any check fails.
+    """
+    from pyscf.tools import molden
+
+    path = Path(__file__).parent / settings.INITIAL_ORBITALS[state]
+    mmol, _, mo, occ, _, _ = molden.load(str(path))
+    mo, occ = np.asarray(mo), np.asarray(occ)
+    if mmol.natm != mol.natm or any(
+        mmol.atom_pure_symbol(i) != mol.atom_pure_symbol(i) for i in range(mol.natm)
+    ):
+        raise ValueError(f"{path.name}: atoms differ from geometry.xyz")
+    if np.abs(mmol.atom_coords() - mol.atom_coords()).max() > 1e-6:
+        raise ValueError(f"{path.name}: coordinates differ from geometry.xyz")
+    ovlp = mol.intor_symmetric("int1e_ovlp")
+    if mmol.nao != mol.nao or mo.shape != (mol.nao, mol.nao):
+        raise ValueError(f"{path.name}: {mmol.nao} AOs, expected {mol.nao}")
+    if np.abs(gto.intor_cross("int1e_ovlp", mmol, mol) - ovlp).max() > 1e-6:
+        raise ValueError(f"{path.name}: basis or AO order differs from settings")
+
+    spec = state_settings(state)
+    nelec_sub = [sum(n) for n in spec["nelecas_sub"]]
+    ncore = (mol.nelectron - sum(nelec_sub)) // 2
+    bounds = np.cumsum([ncore, *settings.NCAS_SUB])
+    if np.abs(occ[:ncore] - 2).max() > 1e-4 or np.abs(occ[bounds[-1] :]).max() > 1e-4:
+        raise ValueError(
+            f"{path.name}: expected {ncore} doubly occupied orbitals, then "
+            f"{sum(settings.NCAS_SUB)} active, then empty virtuals"
+        )
+    for ifrag, nelec in enumerate(nelec_sub):
+        window = slice(bounds[ifrag], bounds[ifrag + 1])
+        if abs(occ[window].sum() - nelec) > 1e-2:
+            raise ValueError(
+                f"{path.name}: fragment {ifrag} orbitals hold "
+                f"{occ[window].sum():.3f} electrons, expected {nelec}"
+            )
+        weights = []
+        for aos in settings.FRAG_AOS:
+            sc = ovlp @ mo[:, window]
+            weights.append((mo[aos, window] * sc[aos]).sum(axis=0))
+        own = weights[ifrag]
+        if own.min() < 0.5 or any(
+            (own <= w).any() for j, w in enumerate(weights) if j != ifrag
+        ):
+            raise ValueError(
+                f"{path.name}: fragment {ifrag} orbitals are not localized on "
+                f"settings.FRAG_AOS[{ifrag}] (weights {np.round(own, 3).tolist()})"
+            )
+
+    # Loewdin orthonormalization, C (C^T S C)^(-1/2).
+    values, vectors = np.linalg.eigh(mo.T @ ovlp @ mo)
+    return mo @ (vectors * values**-0.5) @ vectors.T
 
 
 def build_las(mf: scf.hf.RHF, state: str):
@@ -362,7 +419,7 @@ def build_problem(state: str, chkfile: str | os.PathLike | None = None) -> Probl
     Returns:
         The problem.
     """
-    mol = build_molecule(state)
+    mol = build_molecule()
     check_fragment_aos(mol)
     mf = build_mean_field(mol, chkfile)
     return Problem(mol=mol, mf=mf, las=build_las(mf, state), state=state)

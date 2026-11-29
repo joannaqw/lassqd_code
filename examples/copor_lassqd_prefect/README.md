@@ -13,29 +13,65 @@ to run it.
 | Geometry | [`geometry.xyz`](geometry.xyz): UTPSSh-D3BJ gas-phase triplet, 41 atoms |
 | Charge | +1 |
 | Basis | Co def2-TZVP, O def2-SVPD, C/N/H def2-SVP (497 AOs) |
-| Mean field | density-fitted (`def2-universal-jkfit`) RHF for 1et, ROHF for 3et |
-| Fragment A | (14e,10o): all Co AOs, the oxo O, and the in-plane AOs of the four pyrrole N |
-| Fragment B | (12e,12o): 2p_z and 3p_z of the 24 porphyrin C/N atoms (the π system) |
+| Mean field | density-fitted (`def2-universal-jkfit`) closed-shell RHF, shared by both states, shipped as [`rhf.chk`](rhf.chk) |
+| Fragment A | (14e,10o): Co–O unit and the pyrrole-N σ donors |
+| Fragment B | (12e,12o): the porphyrin π system |
 | Qubits | 20 (A) and 24 (B) |
 
-Two spin states, selected per run by `"state"` in the parameters file:
+### Fragments
 
-| `state` | `mol.spin` | Fragment A | Fragment B |
-| --- | --- | --- | --- |
-| `3et` | 2 | (8α,6β), triplet | (6α,6β), singlet |
-| `1et` | 0 | (7α,7β), singlet | (6α,6β), singlet |
+Atom indices are zero-based, in the order of `geometry.xyz` (0 Co, 1 oxo O,
+2–37 porphyrin, 38–40 the axial water).
 
-The initial guess is built in two steps (`Problem.mo_initial`):
+| | Fragment A: Co–O + σ donors | Fragment B: porphyrin π |
+| --- | --- | --- |
+| Active space | 14 electrons in 10 orbitals | 12 electrons in 12 orbitals |
+| AOs it is localized on (`settings.FRAG_AOS`) | all 45 Co AOs, all 23 AOs of the oxo O (atom 1), and the in-plane (non-p_z) AOs of the four pyrrole N (atoms 7, 10, 16, 20); 116 AOs | 2p_z and 3p_z of the 24 porphyrin C/N atoms (atoms 3–26); 48 AOs |
+| Orbitals it ends up with | 5 Co 3d, 3 oxo O 2p, and 2 N σ-donor combinations | 12 porphyrin π/π* |
+| Selection reference (`settings.ACTIVE_REFERENCE`) | MINAO Co 3d, oxo O 2p, N 2p_x/2p_y | MINAO C/N 2p_z |
+
+The water ligand and the porphyrin H atoms are in neither fragment; their
+orbitals stay inactive or virtual. The porphyrin lies roughly in the xy plane,
+which is why "p_z" means the π system and "in-plane" means σ.
+
+### Spin states: `3et` and `1et`
+
+The labels are the ones the collaborators use. The leading number is the total
+spin multiplicity 2S+1 of the molecule. Because a LAS wavefunction is a product
+of fragment wavefunctions, each label also fixes **each fragment's** spin
+(`spin_sub`), not just the total. Select one per run with `"state"` in the
+parameters file.
+
+| `state` | Whole molecule (2S+1) | Fragment A (14e,10o) | Fragment B (12e,12o) | `spin_sub` |
+| --- | --- | --- | --- | --- |
+| `3et` | triplet, S = 1 | triplet: 8α 6β, S = 1 | singlet: 6α 6β, S = 0 | (3, 1) |
+| `1et` | singlet, S = 0 | singlet: 7α 7β, S = 0 | singlet: 6α 6β, S = 0 | (1, 1) |
+
+So `3et` is specifically the triplet with both unpaired electrons on Co–O and a
+closed-shell porphyrin. A triplet with one unpaired electron on each fragment
+(a porphyrin radical) would need `spin_sub = (2, 2)` and different electron
+counts; it is not one of these states. Both states use the maximal spin
+projection (M_S = S).
+
+Both states start from **the same closed-shell RHF orbitals**, and LAS imposes
+the spins above. A 3et ROHF is not used. On this geometry it puts one
+unpaired electron on the porphyrin π system, which is a different state from
+`3et`, and sharing the starting orbitals is what you want when comparing the
+two states.
+
+The default initial orbitals now come from molden files (see "Initial
+orbitals from molden files" below). Without them, the initial guess is built
+from the RHF in two steps (`Problem.mo_initial`):
 
 1. **Active-space selection** (`problem.select_active_orbitals`, AVAS-like).
-   The doubly occupied and virtual spaces are each rotated into the orbitals of
-   greatest overlap with MINAO reference functions (`settings.ACTIVE_REFERENCE`):
-   Co 3d, oxo O 2p and the pyrrole-N in-plane 2p for A, porphyrin 2p_z for B.
-   Each SOMO goes to the fragment it overlaps most (the 3et ROHF puts one SOMO on
-   the porphyrin π system), and the doubly-occupied/virtual split between the
-   fragments maximizes the total overlap. These rotations leave the mean-field
-   density unchanged. The overlaps are logged by the capture stage. On this
-   geometry, every selected orbital has overlap ≥ 0.86.
+   The RHF doubly occupied and virtual spaces are each rotated into the orbitals
+   of greatest overlap with MINAO reference functions
+   (`settings.ACTIVE_REFERENCE`): Co 3d, oxo O 2p and the pyrrole-N in-plane 2p
+   for A, porphyrin 2p_z for B. Each fragment takes exactly as many doubly
+   occupied orbitals as its LAS electron count allows (A: 7 doubly occupied + 3
+   virtual; B: 6 + 6), so the starting charge distribution is the LAS one. These
+   rotations leave the RHF density unchanged. The capture stage logs the
+   overlaps.
 2. **Localization** (`mrh ... lasscf_guess.localize_init_guess` with
    `frags_by_AOs=True` and `freeze_cas_spaces=True`). The 22 orbitals are split
    into the fragments by the AO lists in `settings.FRAG_AOS`. LAS then sets the
@@ -45,9 +81,54 @@ Localizing the canonical HOMO/LUMO window directly does not work here: it puts
 porphyrin π, diffuse and water orbitals into fragment A. `problem.check_fragment_aos`
 fails if the AO indices stop matching the basis or atom order.
 
-To start from orbitals computed elsewhere instead, replace
-`select_active_orbitals` in `Problem.mo_initial` with a loader that returns
-`(mo_coeff, mo_occ)`, with the 22 active orbitals at columns 89–110.
+Selecting by overlap alone would give fragment A an eighth doubly occupied
+orbital (a third N σ combination, overlap 0.93), i.e. 16 electrons where LAS
+wants 14. LAS then starts from a Co–O → porphyrin charge transfer; a test run
+of that version started 0.28 Ha above the RHF. Enforcing the counts costs one
+weak orbital instead: A's third virtual has overlap only ~0.19 with the
+reference, and the LASSCF orbital steps have to improve it.
+
+### Initial orbitals from molden files (the default)
+
+By default both states instead start from converged LASSCF orbitals provided
+by the collaborators, one molden file per state (`settings.INITIAL_ORBITALS`):
+
+| `state` | File |
+| --- | --- |
+| `3et` | `PCoO_TPSSh_modest_gasopt_triplet_3et_LASSCF_10o12o.molden` |
+| `1et` | `PCoO_TPSSh_modest_gasopt_triplet_1et_LASSCF_10o12o.molden` |
+
+Each file has the same geometry, basis and AO order as `settings.py`, with
+columns 0–88 doubly occupied, 89–98 fragment A, 99–110 fragment B, and the rest
+virtual. `problem.load_initial_orbitals` checks all of this when it loads a
+file: the atoms and coordinates, the AO overlap matrix, the core/virtual
+occupations, each fragment's electron count (14 and 12), and that each active
+orbital sits mostly on its own fragment's `FRAG_AOS`. It then
+Loewdin-orthonormalizes the orbitals, because molden's printed precision leaves
+errors of about 1e-8. The orbitals are used as they are, with no AVAS
+selection and no localization. The RHF still supplies the mean field, and
+`e_rhf` in `problem.json` is still its energy; see below.
+
+### The mean field (`rhf.chk`)
+
+The closed-shell RHF is shipped as `rhf.chk` (`settings.MEAN_FIELD`) instead
+of being solved in each run. This RHF has several nearly degenerate solutions,
+and from PySCF's default guess it does not reliably converge within 200
+cycles. Cycle 0's capture copies the file into the run directory as `mf.chk`.
+
+**The LAS energies do not depend on which RHF solution this is.** The starting
+orbitals come from the molden files, and every later orbital comes from LASSCF.
+The RHF supplies only `e_rhf` in `problem.json`. `rhf.chk` is also not the
+lowest closed-shell solution: a molden-seeded RHF reaches at least 0.155 Ha
+lower without converging. So don't use `e_rhf` as a reference energy.
+
+The molden files are listed in `PROBLEM_MODULES`, so their digests go into
+`problem.json`. A run directory started from the RHF guess, or from
+different molden files, therefore cannot be resumed with these. Use a new run
+directory.
+
+To go back to the RHF-based guess for a state, set its entry in
+`settings.INITIAL_ORBITALS` to `None`.
 
 Everything that defines the numbers is in [`settings.py`](settings.py)
 (geometry, basis, active spaces, SQD settings) and [`problem.py`](problem.py)
@@ -60,59 +141,140 @@ energies only with other density-fitted calculations.
 
 ## Setup
 
-As in the H-chain example, from the repository root:
+The steps are the H-chain example's. If you have run that example, you have
+everything this one needs except its own environment: `pyproject.toml` and
+`uv.lock` are identical to the H-chain's, but the blocks point at
+**this** directory's `.venv`, so sync it here too. From the repository root,
+with the [root README](../../README.md)'s `.deps/mrh` checkout in place:
 
 ```sh
-git clone https://github.com/MatthewRHermes/mrh.git .deps/mrh
-git -C .deps/mrh checkout f007765830b62c83aef5839119732a63f5e463e0
 cd examples/copor_lassqd_prefect
 uv sync --python 3.12 --python-preference only-managed --group fulqrum
 ```
 
-Start a Prefect server on local disk (not a GPFS home):
+The H-chain README's notes on that command (compilers, BLAS, Fulqrum) apply
+unchanged.
+
+Start a Prefect server with its database on local disk (not a GPFS home),
+exactly as for the H-chain:
 
 ```sh
-export PREFECT_HOME=/tmp/prefect-$USER
+export PREFECT_HOME=/var/tmp/prefect-$USER
 .venv/bin/prefect server start &
 export PREFECT_API_URL=http://127.0.0.1:4200/api
 ```
 
 ## Running
 
-`blocks.rcc.toml` is for UChicago RCC Midway3. To use another cluster, copy
-it and change `partition`, `account`, `extra_directives` (QOS) and `memory`.
+[`blocks.scc.toml`](blocks.scc.toml) is for the same cluster, partition and
+account as the H-chain's `blocks.scc.toml`. It differs in two ways:
+
+- **`block_prefix = "copor"`.** Every `params.*.json` here names that prefix,
+  so the copor blocks are separate from the H-chain's `lassqd` blocks, which
+  point at the H-chain directory. Don't run copor with the `lassqd` prefix.
+- **Longer walltimes and more threads per stage,** sized for this problem.
+
+To use another cluster, edit `partition`, `account` and `memory` as for the
+H-chain.
 
 ```sh
-# 1. Smoke test, all stages as local processes, 1 macrocycle, small SQD:
-.venv/bin/python create_blocks.py --config blocks.rcc.toml --hpc-target local
-.venv/bin/python exec.py params.smoke.3et.json
+.venv/bin/python create_blocks.py --config blocks.scc.toml --dry-run   # inspect first
+.venv/bin/python create_blocks.py --config blocks.scc.toml
 
-# 2. Real Slurm jobs with the Aer simulator:
-.venv/bin/python create_blocks.py --config blocks.rcc.toml --hpc-target slurm
+# One run per spin state; each has its own run directory.
 .venv/bin/python exec.py params.slurm.3et.json
 .venv/bin/python exec.py params.slurm.1et.json
+```
 
-# 3. IBM hardware (needs a saved IBM Quantum account and runtime_backend set
-#    in the blocks file):
-.venv/bin/python exec.py params.runtime.3et.json
+The parameter files mirror the H-chain's, one per state:
+
+| H-chain | This example | What it is |
+| --- | --- | --- |
+| `params.smoke.json` | `params.smoke.{3et,1et}.json` | `hpc_target = "local"`, 1 macrocycle, small SQD |
+| `params.slurm.json` | `params.slurm.{3et,1et}.json` | Slurm jobs, Aer sampler, up to 10 macrocycles |
+| `params.runtime.json` | `params.runtime.{3et,1et}.json` | Slurm jobs, IBM hardware (needs a saved IBM Quantum account) |
+
+There is no `params.local.json`. A full run with every stage on one machine
+is not practical at this size.
+
+**The smoke test needs a compute node.** Its stages run as local processes and
+need about 50 GB of memory (`settings.MAX_MEMORY`) and 16 threads, so run it in
+an allocation (for example `salloc -p cpu-low -A general -c 16 --mem=64G`), not
+on a login node:
+
+```sh
+.venv/bin/python create_blocks.py --config blocks.scc.toml --hpc-target local
+.venv/bin/python exec.py params.smoke.3et.json
 ```
 
 Each state gets its own run directory (`~/runs/copor-<state>-<target>`), and
 every record, energy and job log for that run goes there. `energies.csv` holds
 the energy for each macrocycle. Running `exec.py` again with the same run
 directory resumes at the first macrocycle that has no committed `cycle.json`.
+A run directory is tied to the code and input files that started it (see
+`problem.json`), so after changing them use a new one.
 
-For a classical LASSCF reference from the same initial orbitals:
+For a classical LASSCF reference from the same initial orbitals and mean field:
 
 ```sh
-.venv/bin/python serial.py --classical-reference --state 3et --run-dir ~/runs/copor-3et-smoke
+.venv/bin/python serial.py --classical-reference --state 3et --run-dir ~/runs/copor-3et-slurm
 ```
+
+## Input files
+
+Everything chemical that a run reads is in this directory:
+
+| File | Contents |
+| --- | --- |
+| [`geometry.xyz`](geometry.xyz) | Geometry, Angstrom, 41 atoms |
+| `PCoO_TPSSh_modest_gasopt_triplet_3et_LASSCF_10o12o.molden` | Initial orbitals for `3et` |
+| `PCoO_TPSSh_modest_gasopt_triplet_1et_LASSCF_10o12o.molden` | Initial orbitals for `1et` |
+| [`rhf.chk`](rhf.chk) | The closed-shell DF RHF (PySCF chkfile), E = −2512.954571627851 Ha |
+| [`settings.py`](settings.py) | Charge, basis, fragments, states, SQD settings |
+
+## Site notes: UChicago RCC (Midway3)
+
+[`blocks.rcc.toml`](blocks.rcc.toml) is the configuration this example was
+tested with on Midway3. Two site-specific points. The workflow itself needs no
+changes for RCC.
+
+- **Prefect's database must not be in `/tmp`.** RCC's Slurm epilog deletes *all*
+  of a user's `/tmp` files on a node whenever any of their jobs ends there. A
+  flow running inside a Slurm job loses its database as soon as the first stage
+  job on the same node finishes, and fails with
+  `sqlite3.OperationalError: unable to open database file`. Use the per-job
+  local scratch, which is removed only when that job ends:
+  `export PREFECT_HOME=$TMPDIR/prefect`.
+- **Building the environment.** Unset the shared PySCF paths first, or
+  pyscf-forge's build writes into the shared installation and fails. Use the
+  system gcc and OpenBLAS:
+
+  ```sh
+  unset PYTHONPATH PYSCF_EXT_PATH
+  module load gcc/13.2.0 openblas/0.3.29
+  export BLA_VENDOR=OpenBLAS CMAKE_PREFIX_PATH=/software/openblas-0.3.29-el8-x86_64
+  export LDFLAGS="-Wl,-rpath,/software/openblas-0.3.29-el8-x86_64/lib -Wl,-rpath,/software/gcc-13.2.0-el8-x86_64/lib64"
+  uv sync --python 3.12 --python-preference only-managed --group fulqrum
+  ```
+
+  Fulqrum's compiled code then needs gcc 13's libstdc++ at run time, which is
+  why `blocks.rcc.toml` sets `LD_LIBRARY_PATH`.
 
 ## Changes from the H-chain example
 
-- `settings.py` and `problem.py`: the molecule, the DF mean field, AO-based
-  fragments, and the per-state `STATES` table in place of the H₂₀ chain.
+- `settings.py` and `problem.py`: the molecule, the DF RHF, AO-based fragments,
+  the initial orbitals (molden files, or the AVAS-like selection from the RHF),
+  and the per-state `STATES` table in place of the H₂₀ chain.
+- `sqd_settings.py` and `solve_worker.py`: `symmetrize_spin` is switched off for
+  a fragment with unequal α and β electrons (3et fragment A), which
+  qiskit-addon-sqd otherwise rejects.
 - `flow_params.py`: a required `state` field. `exec.py` and `serial.py`
   accept `--state`, and `flow.verify_problem_task` checks the state.
-- `create_blocks.py`: an `extra_directives` key (used here for the QOS).
-- `blocks.rcc.toml` and `params.{smoke,slurm,runtime}.{3et,1et}.json`.
+- `create_blocks.py`: an optional `extra_directives` key (a QOS on RCC; the scc
+  file doesn't need it).
+- `blocks.scc.toml`: `block_prefix = "copor"` and longer walltimes;
+  `blocks.rcc.toml` for Midway3.
+- `params.{smoke,slurm,runtime}.{3et,1et}.json` in place of `params.*.json`.
+
+Every other file (the flow, the workers, records, manifests, `compare_runs.py`,
+`pyproject.toml`, `uv.lock`) is identical to the H-chain example's.
