@@ -46,9 +46,11 @@ runtime_backend = "ibm_torino"
 walltime = "01:00:00"
 ompthreads = 16
 
-# Prepare runs CCSD in each fragment's active space and transpiles.
+# Prepare runs CCSD in each fragment's active space and transpiles. Compiling
+# fragment B's 48-qubit circuit for the backend at optimization_level 3 is the
+# slow part; 2 h matches the prepare timeout in params.runtime.*.json.
 [stages.prepare]
-walltime = "00:30:00"
+walltime = "02:00:00"
 ompthreads = 8
 
 # The fragment solves are where a collective MPI job would raise num_nodes.

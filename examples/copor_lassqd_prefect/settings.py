@@ -42,7 +42,9 @@ AUXBASIS = "def2-universal-jkfit"
 MAX_MEMORY = 50_000
 
 NFRAGS = 2
-NCAS_SUB = (10, 12)
+# A: Co-O + sigma donors (14e,10o). B: the full porphyrin pi system (26e,24o),
+# all 24 C/N p_z orbitals with the 26 pi electrons of the porphyrin dianion.
+NCAS_SUB = (10, 24)
 
 # Fragment definitions, as zero-based AO indices for the basis above (497 AOs;
 # problem.check_fragment_aos checks them). Atoms in geometry.xyz order: 0 Co,
@@ -51,8 +53,8 @@ NCAS_SUB = (10, 12)
 #   A, Co-O + sigma donors (14e,10o): all 45 Co AOs (0-44), all 23 AOs of the
 #      oxo O (45-67), and the in-plane (non-p_z) AOs of the four pyrrole N.
 #      Ends up as 5 Co 3d, 3 oxo O 2p and 2 N sigma-donor orbitals.
-#   B, porphyrin pi (12e,12o): 2p_z and 3p_z of the 24 porphyrin C/N atoms.
-#      Ends up as 12 porphyrin pi/pi* orbitals.
+#   B, porphyrin pi (26e,24o): 2p_z and 3p_z of the 24 porphyrin C/N atoms.
+#      Ends up as all 24 porphyrin pi/pi* orbitals.
 # The porphyrin lies roughly in the xy plane, so p_z is the pi system.
 FRAG_AOS = (
     list(range(68))
@@ -82,12 +84,6 @@ ACTIVE_REFERENCE = (
     ((tuple(range(3, 27)), "2p", ("z",)),),
 )
 
-# Initial orbitals per state: converged LASSCF orbitals from the collaborators,
-# as molden files next to this module (same geometry, basis and AO order; see
-# problem.load_initial_orbitals for the checks). Columns 0-88 are doubly
-# occupied, 89-98 fragment A, 99-110 fragment B, the rest virtual. Set a state to
-# None to build its guess from the RHF instead (problem.select_active_orbitals
-# followed by localization).
 # The closed-shell DF RHF both states share, shipped as an input rather than
 # solved in every run: this RHF has several nearly degenerate solutions and
 # does not reliably converge from PySCF's default guess. Cycle 0's capture
@@ -96,10 +92,23 @@ ACTIVE_REFERENCE = (
 # supplies e_rhf in problem.json, not the orbitals.
 MEAN_FIELD = "rhf.chk"
 
+# Initial orbitals per state: converged LASSCF orbitals from the collaborators,
+# as molden files next to this module (same geometry, basis and AO order; see
+# problem.load_initial_orbitals for the checks). Set a state to None to build
+# its guess from the RHF instead (problem.select_active_orbitals followed by
+# localization).
 INITIAL_ORBITALS = {
     "3et": "PCoO_TPSSh_modest_gasopt_triplet_3et_LASSCF_10o12o.molden",
     "1et": "PCoO_TPSSh_modest_gasopt_triplet_1et_LASSCF_10o12o.molden",
 }
+# The active spaces of the LASSCF in those files, which is smaller than this
+# example's: A (14e,10o) and B (12e,12o), at columns 89-98 and 99-110 after 89
+# doubly occupied orbitals. load_initial_orbitals checks the files against this
+# layout, then enlarges each fragment to NCAS_SUB by moving the core and
+# virtual orbitals with the most overlap with its ACTIVE_REFERENCE into it
+# (for B: 7 pi from the core, 5 pi* from the virtuals).
+MOLDEN_NCAS_SUB = (10, 12)
+MOLDEN_NELEC_SUB = (14, 12)
 
 # The two LAS states, named as the collaborators name them. The leading number
 # is the molecule's total spin multiplicity 2S+1. A LAS wavefunction is a
@@ -112,14 +121,14 @@ STATES = {
     # Triplet (S = 1): A triplet, 8 alpha + 6 beta; B closed-shell singlet.
     # Both unpaired electrons on Co-O. (A triplet with one unpaired electron on
     # each fragment, i.e. a porphyrin radical, would be spin_sub = (2, 2).)
-    "3et": {"spin": 2, "nelecas_sub": ((8, 6), (6, 6)), "spin_sub": (3, 1)},
-    # Singlet (S = 0): A singlet, 7 alpha + 7 beta; B singlet, 6 alpha + 6 beta.
-    "1et": {"spin": 0, "nelecas_sub": ((7, 7), (6, 6)), "spin_sub": (1, 1)},
+    "3et": {"spin": 2, "nelecas_sub": ((8, 6), (13, 13)), "spin_sub": (3, 1)},
+    # Singlet (S = 0): A singlet, 7 alpha + 7 beta; B singlet, 13 alpha + 13 beta.
+    "1et": {"spin": 0, "nelecas_sub": ((7, 7), (13, 13)), "spin_sub": (1, 1)},
 }
 
 # --- Circuits and sampling. ---
 
-# One circuit per fragment (20 and 24 qubits), so each fragment's counts come
+# One circuit per fragment (20 and 48 qubits), so each fragment's counts come
 # from its own pub.
 GROUPS = ((0,), (1,))
 SHOTS = 10_000
