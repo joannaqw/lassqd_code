@@ -15,7 +15,7 @@ import numpy as np
 from scipy import linalg
 
 if TYPE_CHECKING:
-    from mrh.my_pyscf.mcscf.lasci import LASCINoSymm
+    from pyscf.mcscf.las.lasci import LASCINoSymm
 
     from lassqd.records import LASState
 
@@ -81,7 +81,7 @@ def lassqd_pdft_energy(
 ) -> tuple[float, float, list[float]]:
     """Compute the MC-PDFT energy of a LAS wave function.
 
-    This uses mrh's LAS-PDFT with the RDMs supplied directly instead of built from
+    This uses PySCF-Forge's LAS-PDFT with the RDMs supplied directly instead of built from
     CI vectors.
 
     Args:
@@ -92,9 +92,9 @@ def lassqd_pdft_energy(
     Returns:
         ``(e_tot, e_ot, e_states)``: the MC-PDFT total energy, its on-top
         exchange-correlation component, and the per-state MC-PDFT energies, as
-        returned by mrh's ``compute_pdft_energy_``.
+        returned by PySCF-Forge's ``compute_pdft_energy_``.
     """
-    from mrh.my_pyscf.mcpdft.laspdft import get_mcpdft_child_class
+    from pyscf.mcpdft.laspdft import get_mcpdft_child_class
 
     pdft = get_mcpdft_child_class(las, ot=ot)
     casdm1s = make_casdm1s(state.casdm1frs)

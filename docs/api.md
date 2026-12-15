@@ -2,7 +2,7 @@
 
 The top-level `lassqd` package re-exports the public names of these modules and
 imports each module on first use, so {mod}`lassqd.records` can be used without
-mrh, PySCF or Qiskit installed.
+PySCF or Qiskit installed.
 
 ## lassqd.records
 

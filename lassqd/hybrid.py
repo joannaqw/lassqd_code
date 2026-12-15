@@ -10,8 +10,8 @@ and fragment RDMs:
    :func:`lassqd.circuits.collect_samples` splits the pub results into
    per-fragment counts.
 3. :func:`solve_fragments` solves each fragment with SQD on its counts, outside
-   mrh and independently of the other fragments.
-4. :func:`update_orbitals` replays the fragment results into mrh, which takes one
+   PySCF-Forge and independently of the other fragments.
+4. :func:`update_orbitals` replays the fragment results into PySCF-Forge, which takes one
    LASSCF orbital step.
 
 :func:`run_lassqd` repeats these until the energy converges. Calling the stages
@@ -165,7 +165,7 @@ def run_lassqd(
        transpiles with ``pass_manager``; :func:`lassqd.circuits.submit_circuits`
        samples them in one job with ``sampler``;
     2. classical: :func:`solve_fragments` solves each fragment with its solver,
-       and :func:`update_orbitals` lets mrh take one orbital step with the
+       and :func:`update_orbitals` lets PySCF-Forge take one orbital step with the
        results.
 
     Each cycle continues from the previous cycle's fragment RDMs, which set each

@@ -63,7 +63,7 @@ def stage_environment(
     """The environment a worker needs, with the thread counts from ``ompthreads``.
 
     ``PYTHONPATH`` and ``PYSCF_EXT_PATH`` are cleared so that no other copy of
-    PySCF or mrh on the node can shadow the venv's, as
+    PySCF or PySCF-Forge on the node can shadow the venv's, as
     ``examples/fefe_lassqd_pdft/run.slurm`` does. ``HDF5_USE_FILE_LOCKING`` is
     off because the records live on a shared parallel filesystem.
     """

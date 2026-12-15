@@ -5,7 +5,7 @@
     python capture_worker.py --run-dir R --cycle C --initial
     python capture_worker.py --run-dir R --cycle C --state <previous next_state.h5>
 
-Macrocycle 0 builds mrh's initial-guess RDMs at the localized orbitals; a later
+Macrocycle 0 builds PySCF-Forge's initial-guess RDMs at the localized orbitals; a later
 macrocycle starts from the ``LASState`` the previous replay committed. Either
 way the state is written into this macrocycle's directory as ``state.h5``, so
 every cycle records the input it ran on.
@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument(
         "--initial",
         action="store_true",
-        help="start from the localized orbitals and mrh's initial-guess RDMs",
+        help="start from the localized orbitals and PySCF-Forge's initial-guess RDMs",
     )
     source.add_argument("--state", help="the LASState to start this macrocycle from")
     args = parser.parse_args(argv)

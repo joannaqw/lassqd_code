@@ -20,29 +20,22 @@ source .venv/bin/activate
 # Build prerequisites: PySCF must be installed before the native extensions build.
 python -m pip install --upgrade \
   pip 'setuptools>=77' wheel setuptools-scm 'cmake>=3.19,<4' 'pyscf==2.14.0'
-python -m pip install --no-build-isolation \
-  -e 'git+https://github.com/MatthewRHermes/mrh.git@f007765830b62c83aef5839119732a63f5e463e0#egg=mrh' \
-  -e '.[sim]'
+python -m pip install --no-build-isolation -e '.[sim]'
 ```
 
-Pip builds pyscf-forge and mrh automatically. `--no-build-isolation` lets their
-builds use the installed PySCF and build tools. `pyproject.toml` pins PySCF 2.14.0,
-pyscf-forge `f55abdb`, and the mrh version from commit `f0077658`.
-LASSQD also requires SciPy <1.18 because mrh's `LinearOperator` subclasses are
-incompatible with SciPy 1.18.
-
-mrh uses an editable Git installation: pip clones it into `.venv/src/mrh`, which
-satisfies its directory-name requirement and keeps its compiled libraries
-available. Keep that checkout for as long as you use the environment. A regular
-mrh wheel currently omits those libraries, so `pip install .` alone is not yet
-sufficient to set up LASSQD.
-The explicit mrh Git URL in the command above supplies the declared dependency
-as an editable installation, which dependency metadata cannot request.
+Pip builds pyscf-forge automatically. `--no-build-isolation` lets its build use
+the installed PySCF and build tools. `pyproject.toml` pins PySCF 2.14.0 and
+pyscf-forge commit `86776f9`, which contains the LAS module
+([pyscf-forge#240](https://github.com/pyscf/pyscf-forge/pull/240)). That module
+is not in a PyPI release of pyscf-forge yet, so the dependency points at GitHub.
+Once a release includes it, replace the Git URL with a version requirement.
+LASSQD also requires SciPy <1.18, a pin kept from the mrh-based LAS code that
+this module was migrated from.
 
 The `sim` extra installs ffsim and Qiskit Aer for local circuit simulation, as
 used by the tutorial and the examples; LASSQD itself does not need them.
 
-On macOS, see [mrh's README](https://github.com/MatthewRHermes/mrh#readme) for
+On macOS, see [PySCF's installation guide](https://pyscf.org/install.html) for
 compiler and OpenMP setup. On Windows, use Linux through WSL.
 
 For the IBM hardware example, also run `python -m pip install -e '.[ibm]'`.
@@ -53,9 +46,6 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and the
 native prerequisites listed above, then run from the root of this repository:
 
 ```bash
-# uv requires a local directory for an editable installation.
-git clone https://github.com/MatthewRHermes/mrh.git .deps/mrh
-git -C .deps/mrh checkout f007765830b62c83aef5839119732a63f5e463e0
 uv sync --python 3.14
 ```
 
@@ -65,9 +55,7 @@ build requirements, including CMake and the pinned PySCF version, in isolated
 build environments. No separate Python build-tool installation or environment
 activation is needed.
 
-Keep `.deps/mrh`: the configured editable source uses its Python code and
-compiled libraries. The checkout lives outside `.venv` so it survives recreating
-the environment. Subsequent setup only needs `uv sync`.
+Subsequent setup only needs `uv sync`.
 
 Run scripts with `uv run python path/to/script.py`. For the IBM hardware example,
 install with `uv sync --extra ibm` and run with
@@ -130,4 +118,4 @@ uv run --group docs sphinx-build docs docs/_build/html
 ```
 
 With pip, `python -m pip install --group docs` installs the documentation tools.
-mrh is mocked, so the documentation builds without the native dependencies.
+PySCF-Forge's LAS modules are mocked, so the documentation builds without the native dependencies.

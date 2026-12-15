@@ -74,7 +74,7 @@ def test_load_rejects_other_files(tmp_path, state):
         LASState.load(tmp_path / "future.h5")
 
 
-def test_initial_state_gives_mrh_initial_guess_hamiltonians(h6):
+def test_initial_state_gives_initial_guess_hamiltonians(h6):
     _, las, mo = h6
     explicit = fragment_hamiltonians(las, initial_state(las, mo))
     implicit = _capture_hamiltonians(las, mo, None, None)

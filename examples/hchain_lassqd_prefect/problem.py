@@ -3,7 +3,7 @@
 This is the H20 chain of ``docs/lassqd.ipynb``: two H10 fragments, each ten
 electrons in ten spatial orbitals, in STO-6G.
 
-This module imports mrh, PySCF, ffsim and Qiskit. It must **never** import
+This module imports PySCF, ffsim and Qiskit. It must **never** import
 ``qiskit_addon_sqd``: the capture and replay workers import it, and SQD
 initializes MPI at import time whenever a launcher variable such as
 ``SLURM_NTASKS`` is set and mpi4py is installed. ``tests/test_imports.py`` makes
@@ -121,7 +121,7 @@ class Problem:
     Attributes:
         mol: The molecule.
         mf: The converged RHF reference.
-        las: mrh's RDM-based LASSCF object for this fragmentation.
+        las: PySCF-Forge's RDM-based LASSCF object for this fragmentation.
     """
 
     mol: gto.Mole
@@ -176,7 +176,7 @@ def las_from_run(run) -> Problem:
     """:func:`build_problem` with the run's cached mean field.
 
     Every worker calls this: the records carry orbitals and RDMs, not the PySCF
-    and mrh objects that interpret them.
+    and PySCF-Forge objects that interpret them.
     """
     return build_problem(run.mean_field())
 
@@ -361,7 +361,7 @@ class _TargetPassManager(PassManager):
 
 
 def classical_reference(problem: Problem) -> float:
-    """Classical LASSCF with mrh's exact fragment solvers, from the same orbitals.
+    """Classical LASSCF with PySCF-Forge's exact fragment solvers, from the same orbitals.
 
     Uses a separate LAS object so the run's own ``las`` is untouched.
 

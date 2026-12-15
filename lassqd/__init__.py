@@ -1,7 +1,7 @@
 """LASSQD: SQD as the fragment solver for LASSCF.
 
 Exports are imported on first use, so ``lassqd.records`` can be used without
-importing mrh, PySCF or Qiskit.
+importing PySCF or Qiskit.
 """
 
 from __future__ import annotations
