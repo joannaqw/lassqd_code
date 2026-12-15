@@ -191,9 +191,7 @@ class Problem:
         if settings.INITIAL_ORBITALS.get(self.state):
             mo = load_initial_orbitals(self.mol, self.state)
             overlap = mo.T @ self.mf.get_ovlp() @ mo
-            np.testing.assert_allclose(
-                overlap, np.eye(mo.shape[1]), atol=1e-10, rtol=0
-            )
+            np.testing.assert_allclose(overlap, np.eye(mo.shape[1]), atol=1e-10, rtol=0)
             return mo
         mo = select_active_orbitals(self.mf, self.state)
         # No mo_occ: with it, mrh forces each fragment to its nominal number of
@@ -439,7 +437,10 @@ def _enlarge_fragments(mol, state, mo, ncore, bounds, name) -> np.ndarray:
                 np.round(values_v[:nvirt], 3).tolist(),
                 np.round(values_v[nvirt : nvirt + 1], 3).tolist(),
             )
-            for kind, vals, n in (("core", values_d, ndocc), ("virtual", values_v, nvirt)):
+            for kind, vals, n in (
+                ("core", values_d, ndocc),
+                ("virtual", values_v, nvirt),
+            ):
                 if (n and vals[n - 1] < 0.5) or (len(vals) > n and vals[n] > 0.5):
                     raise ValueError(
                         f"{name}: no clear choice of {n} {kind} orbitals for "
