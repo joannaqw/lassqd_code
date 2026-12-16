@@ -25,7 +25,7 @@ The sketch below assumes that `mf` is a prepared PySCF mean-field object,
 or the [FeFe example](https://github.com/joannaqw/lassqd_code/blob/main/examples/fefe_lassqd/lassqd_fefe.py). Build the LAS object
 with `lassqd.LASSCF`, PySCF-Forge's RDM-based LASSCF factory: it uses density fitting
 when `mf` does, so its active-space integrals and potentials agree. LASSQD
-rejects an PySCF-Forge `LASSCFNoSymm` constructed directly from a density-fitted mean
+rejects a PySCF-Forge `LASSCFNoSymm` constructed directly from a density-fitted mean
 field, which would mix exact and density-fitted integrals.
 
 ```python

@@ -27,7 +27,7 @@ FRAGMENT_ATOMS = 10
 SPACING = 1.0
 GAP = 2.0
 BASIS = "sto-6g"
-# PySCF compare their allocations with max_memory, in MB. The SQD
+# PySCF compares its allocations with max_memory, in MB. The SQD
 # subspaces live in the same process.
 MAX_MEMORY = 16_000
 

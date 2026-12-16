@@ -72,7 +72,7 @@ from the RHF in two steps (`Problem.mo_initial`):
    virtual; B: 13 + 11), so the starting charge distribution is the LAS one. These
    rotations leave the RHF density unchanged. The capture stage logs the
    overlaps.
-2. **Localization** (`mrh ... lasscf_guess.localize_init_guess` with
+2. **Localization** (`pyscf.mcscf.las.localize.localize_init_guess` with
    `frags_by_AOs=True` and `freeze_cas_spaces=True`). The 22 orbitals are split
    into the fragments by the AO lists in `settings.FRAG_AOS`. LAS then sets the
    fragment electron counts in its initial guess.
@@ -153,8 +153,7 @@ energies only with other density-fitted calculations.
 The steps are the H-chain example's. If you have run that example, you have
 everything this one needs except its own environment: `pyproject.toml` and
 `uv.lock` are identical to the H-chain's, but the blocks point at
-**this** directory's `.venv`, so sync it here too. From the repository root,
-with the [root README](../../README.md)'s `.deps/mrh` checkout in place:
+**this** directory's `.venv`, so sync it here too. From the repository root:
 
 ```sh
 cd examples/copor_lassqd_prefect

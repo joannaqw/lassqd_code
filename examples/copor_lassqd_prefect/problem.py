@@ -4,7 +4,7 @@ Two fragments: A is (14e,10o) on Co-O and the pyrrole-N sigma donors, B is
 (26e,24o), the full porphyrin pi system. The spin state, ``"3et"`` or ``"1et"``,
 comes from the run's ``params.json``; see ``settings.STATES``.
 
-This module imports mrh, PySCF, ffsim and Qiskit. It must **never** import
+This module imports PySCF, ffsim and Qiskit. It must **never** import
 ``qiskit_addon_sqd``: the capture and replay workers import it, and SQD
 initializes MPI at import time whenever a launcher variable such as
 ``SLURM_NTASKS`` is set and mpi4py is installed. ``tests/test_imports.py`` makes
@@ -23,7 +23,6 @@ from pathlib import Path
 import ffsim
 import numpy as np
 from lassqd import LASSCF, Fragment
-from mrh.my_pyscf.mcscf.lasscf_guess import localize_init_guess
 from pyscf import cc, gto, lib, scf
 from pyscf.lib import logger
 from qiskit import QuantumCircuit
@@ -52,7 +51,7 @@ def build_molecule() -> gto.Mole:
 
     Both states use this molecule and its RHF. The spin of the LAS state comes
     from ``nelecas_sub`` and ``spin_sub`` (``settings.STATES``), not from
-    ``mol.spin``; mrh builds a 3et LAS on it without complaint.
+    ``mol.spin``; PySCF-Forge builds a 3et LAS on it without complaint.
     """
     return gto.M(
         atom="\n".join(settings.GEOMETRY),
@@ -164,7 +163,7 @@ class Problem:
     Attributes:
         mol: The molecule.
         mf: The converged closed-shell RHF reference.
-        las: mrh's RDM-based LASSCF object for this fragmentation.
+        las: PySCF-Forge's RDM-based LASSCF object for this fragmentation.
         state: ``"3et"`` or ``"1et"``.
     """
 
@@ -194,12 +193,11 @@ class Problem:
             np.testing.assert_allclose(overlap, np.eye(mo.shape[1]), atol=1e-10, rtol=0)
             return mo
         mo = select_active_orbitals(self.mf, self.state)
-        # No mo_occ: with it, mrh forces each fragment to its nominal number of
+        # No mo_occ: with it, the localizer forces each fragment to its nominal number of
         # doubly occupied orbitals, which moved an N sigma orbital into B and a
         # pi* into A for 1et. The window's orbitals are split by FRAG_AOS only;
         # LAS imposes the fragment electron counts in its initial guess.
-        mo = localize_init_guess(
-            self.las,
+        mo = self.las.localize_init_guess(
             [list(f) for f in settings.FRAG_AOS],
             mo,
             freeze_cas_spaces=True,
@@ -475,7 +473,7 @@ def _check_fragment_localization(mol, state, mo, name) -> None:
 
 
 def build_las(mf: scf.hf.RHF, state: str):
-    """mrh's RDM-based LASSCF for ``state``; density-fitted because ``mf`` is."""
+    """PySCF-Forge's RDM-based LASSCF for ``state``; density-fitted because ``mf`` is."""
     spec = state_settings(state)
     las = LASSCF(mf, settings.NCAS_SUB, spec["nelecas_sub"], spin_sub=spec["spin_sub"])
     las.max_memory = settings.MAX_MEMORY
@@ -502,7 +500,7 @@ def las_from_run(run) -> Problem:
     """:func:`build_problem` with the run's state and cached mean field.
 
     Every worker calls this: the records carry orbitals and RDMs, not the PySCF
-    and mrh objects that interpret them.
+    and PySCF-Forge objects that interpret them.
     """
     return build_problem(run.read_params()["state"], run.mean_field())
 
@@ -687,7 +685,7 @@ class _TargetPassManager(PassManager):
 
 
 def classical_reference(problem: Problem) -> float:
-    """Classical LASSCF with mrh's exact fragment solvers, from the same orbitals.
+    """Classical LASSCF with PySCF-Forge's exact fragment solvers, from the same orbitals.
 
     Uses a separate LAS object so the run's own ``las`` is untouched.
 

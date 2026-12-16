@@ -33,7 +33,7 @@ def test_records_load_without_heavy_dependencies(tmp_path, h6):
     for name, record in records.items():
         record.save(tmp_path / f"{name}.h5")
 
-    # A fresh interpreter, as in an environment without Qiskit installed.
+    # A fresh interpreter, as in an environment without PySCF or Qiskit installed.
     code = f"""
 import sys
 import lassqd
