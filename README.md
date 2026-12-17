@@ -50,6 +50,9 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run python -m pyte
 uv run --group docs sphinx-build docs docs/_build/html
 ```
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report issues and submit
+changes.
+
 ## Citation
 
 If you use LASSQD in your work, please cite it:
