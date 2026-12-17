@@ -1410,7 +1410,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.25" },
     { name = "pyscf", specifier = "==2.14.0" },
     { name = "pyscf-forge", git = "https://github.com/pyscf/pyscf-forge.git?rev=86776f96225cca7810b38a13a166e7e3f3f6c085" },
-    { name = "qiskit" },
+    { name = "qiskit", specifier = ">=2,<3" },
     { name = "qiskit-addon-sqd", specifier = ">=0.14.0" },
     { name = "qiskit-aer", marker = "extra == 'sim'" },
     { name = "qiskit-ibm-runtime", marker = "extra == 'ibm'" },
