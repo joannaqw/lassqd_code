@@ -214,7 +214,7 @@ def committed_cycles(run: layout.RunLayout) -> list[dict]:
 
 
 def classical_reference(state: str, chkfile: str | None = None) -> int:
-    """Print classical LASSCF with mrh's exact fragment solvers."""
+    """Print classical LASSCF with PySCF-Forge's exact fragment solvers."""
     import problem
 
     built = problem.build_problem(state, chkfile)

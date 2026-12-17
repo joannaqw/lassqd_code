@@ -29,7 +29,7 @@ Job manifests and solve logs are not compared: they carry attempt identifiers,
 host names and timings, which differ by design.
 
 This module imports ``lassqd.records``, NumPy and the standard library, so it
-runs without mrh, PySCF, Qiskit or qiskit-addon-sqd.
+runs without PySCF, Qiskit or qiskit-addon-sqd.
 """
 
 from __future__ import annotations

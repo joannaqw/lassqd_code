@@ -45,8 +45,7 @@ The repository's root project, root lock file and CI are untouched: QCSC needs
 Python 3.11 or newer, while the root declares `>=3.10` and its CI tests 3.10 and
 3.14.
 
-From this directory, after the [root README](../../README.md)'s `.deps/mrh`
-checkout exists:
+From this directory:
 
 ```sh
 uv sync --python 3.12 --python-preference only-managed --group fulqrum
@@ -61,7 +60,7 @@ Notes on that command:
   the energies below. It is source-only, builds Cython and C++ extensions, and
   the repository's CI excludes it; `--sci-solver pyscf` uses the SQD addon's
   `solve_sci_batch` instead and needs none of it.
-- The sync rebuilds mrh and pyscf-forge natively, which takes a few minutes.
+- The sync rebuilds pyscf-forge natively, which takes a few minutes.
   Those builds need a Fortran compiler and BLAS/LAPACK; see the root
   [installation guide](../../docs/installation.md). On a cluster without them in
   the usual places, extract them into a user prefix and put the driver on `PATH`
@@ -103,14 +102,14 @@ allows, and `sacctmgr show assoc user=$USER` lists the accounts you have.
 | File | Contents | Heavy imports |
 | --- | --- | --- |
 | [`settings.py`](settings.py) | Constants and the random-stream contract | numpy |
-| [`problem.py`](problem.py) | Molecule, mean field, LAS object, circuit builder, pass managers | mrh, PySCF, ffsim, Qiskit |
+| [`problem.py`](problem.py) | Molecule, mean field, LAS object, circuit builder, pass managers | PySCF, ffsim, Qiskit |
 | [`sqd_settings.py`](sqd_settings.py) | The trim-SQD solver and its batch solvers | qiskit-addon-sqd; Fulqrum lazily, so the module imports without it |
 | [`layout.py`](layout.py) | `RunLayout`: every record path and logical key | — |
 | [`manifest.py`](manifest.py) | Write and verify a stage's result manifest | — |
-| [`capture_worker.py`](capture_worker.py) | `LASState` → `Embedding` | mrh, PySCF |
-| [`circuits_worker.py`](circuits_worker.py) | `Embedding` → `FragmentCircuits` | mrh, PySCF, ffsim, Qiskit |
+| [`capture_worker.py`](capture_worker.py) | `LASState` → `Embedding` | PySCF |
+| [`circuits_worker.py`](circuits_worker.py) | `Embedding` → `FragmentCircuits` | PySCF, ffsim, Qiskit |
 | [`solve_worker.py`](solve_worker.py) | Counts + `SQDState` → `FragmentResult` + `SQDState` | qiskit-addon-sqd |
-| [`replay_worker.py`](replay_worker.py) | `Embedding` + results → `LASState` and the energy | mrh, PySCF |
+| [`replay_worker.py`](replay_worker.py) | `Embedding` + results → `LASState` and the energy | PySCF |
 | [`sampling.py`](sampling.py) | The QPU gateway and its sampler paths | Qiskit |
 | [`flow_params.py`](flow_params.py) | `FlowParameters`, validated once and written to `params.json` | pydantic |
 | [`block_names.py`](block_names.py) | Default Prefect block names per stage and target | — |
@@ -128,7 +127,7 @@ not by taste:
 
 - **`settings.py`** is imported in the flow process, which needs
   `sampler_rng(cycle)`, so it may import NumPy and nothing else.
-- **`problem.py`** imports mrh and PySCF and must **never** import
+- **`problem.py`** imports PySCF and PySCF-Forge and must **never** import
   `qiskit_addon_sqd`. The capture and replay workers import it, and
   [`tests/test_imports.py`](../../tests/test_imports.py) makes "no SQD import in
   capture or replay" a rule of the library: SQD initializes MPI at import time
@@ -181,7 +180,7 @@ offers are already Prefect objects living there — `submit_sampler_job_task`,
 `fetch_qiskit_job_result_task` and `QrmiRuntime` — and routing them through a
 worker would mean reimplementing submit and fetch and losing QCSC's caching,
 retries and artifacts. The gateway needs only Qiskit, h5py and
-`lassqd.circuits`, never mrh, PySCF or SQD, which is the property
+`lassqd.circuits`, never PySCF or SQD, which is the property
 `tests/test_imports.py` guarantees; and keeping it here means no scheduler
 allocation sits idle while a provider job is queued.
 
@@ -365,7 +364,7 @@ Two decisions matter:
   `OPENBLAS_NUM_THREADS` and `MKL_NUM_THREADS` from `ompthreads` in
   `environments` so the two cannot drift apart — equal thread counts are what
   make the ladder's comparisons meaningful. It also sets `PYTHONPATH=""` and
-  `PYSCF_EXT_PATH=""` so no other copy of PySCF or mrh on the node can shadow
+  `PYSCF_EXT_PATH=""` so no other copy of PySCF or PySCF-Forge on the node can shadow
   the venv's (as `examples/fefe_lassqd_pdft/run.slurm` does),
   `PYTHONUNBUFFERED=1`, and `HDF5_USE_FILE_LOCKING=FALSE` for GPFS.
 
@@ -393,7 +392,7 @@ them — can be attached without a code change.
 | Rung | What changes | Expected | Measured |
 | --- | --- | --- | --- |
 | L0 | — | ruff clean | clean |
-| L1 | — | no SQD in capture/replay; no mrh or PySCF in the gateway | holds |
+| L1 | — | no SQD in capture/replay; no PySCF or PySCF-Forge in the gateway | holds |
 | **L2** | the serial reference, all stages in one process | baseline | −10.6948904321 Ha over 3 macrocycles |
 | **L3** | the stages as separate processes | bitwise | 128 comparisons agree bitwise |
 | **L4** | Prefect tasks and QCSC's local runtime | bitwise | 128 comparisons agree bitwise |
@@ -433,9 +432,9 @@ covered there; this is the example's.
 ```sh
 .venv/bin/python -c "import sys, capture_worker, replay_worker, problem, settings, layout; \
   assert 'qiskit_addon_sqd' not in sys.modules, sorted(m for m in sys.modules if 'sqd' in m)"
-.venv/bin/python -c "import sys, layout, settings; assert not {'mrh','pyscf'} & set(sys.modules)"
+.venv/bin/python -c "import sys, layout, settings; assert not {'pyscf'} & set(sys.modules)"
 .venv/bin/python -c "import sys, sampling, manifest, block_names; \
-  assert not {'mrh','pyscf','qiskit_addon_sqd'} & set(sys.modules)"
+  assert not {'pyscf','qiskit_addon_sqd'} & set(sys.modules)"
 ```
 
 ### L2 — the serial reference (about 75 s)

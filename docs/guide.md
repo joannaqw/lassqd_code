@@ -5,7 +5,7 @@ LASSQD is organized into modules that pass records from stage to stage:
 | Module | Contents |
 | --- | --- |
 | {mod}`lassqd.records` | `LASState`, `Fragment`, `Embedding`, `FragmentSamples`, `SQDState`, `FragmentResult`: the data passed between stages, with HDF5 `save`/`load` |
-| {mod}`lassqd.las` | `LASSCF`, `initial_state`, `capture_embedding`, `replay_orbital_step`: the only interface to mrh |
+| {mod}`lassqd.las` | `LASSCF`, `initial_state`, `capture_embedding`, `replay_orbital_step`: the only interface to PySCF-Forge |
 | {mod}`lassqd.circuits` | `FragmentCircuits`, `build_circuits`, `submit_circuits`, `collect_samples` |
 | {mod}`lassqd.sqd` | `FragmentSQD`: configuration recovery, carryover and the fragment solve |
 | {mod}`lassqd.hybrid` | `solve_fragments`, `update_orbitals`, and the serial driver `run_lassqd` |
@@ -13,8 +13,8 @@ LASSQD is organized into modules that pass records from stage to stage:
 | {mod}`lassqd.pdft` | `lassqd_pdft_energy`: LAS-PDFT on a LAS state |
 
 `lassqd.records` imports only NumPy and h5py, so stored records can be read
-without mrh, PySCF or Qiskit installed. `FragmentCircuits` is saved and loaded
-the same way, with the circuits in QPY; it needs Qiskit, but not mrh, PySCF or
+without PySCF or Qiskit installed. `FragmentCircuits` is saved and loaded
+the same way, with the circuits in QPY; it needs Qiskit, but not PySCF or
 qiskit-addon-sqd.
 
 ## Usage
@@ -23,9 +23,9 @@ The sketch below assumes that `mf` is a prepared PySCF mean-field object,
 `mo_coeff` contains localized orbitals for two (6e,5o) fragments, and
 `prepare_fragment` is a circuit builder as in the [tutorial](lassqd.ipynb)
 or the [FeFe example](https://github.com/joannaqw/lassqd_code/blob/main/examples/fefe_lassqd/lassqd_fefe.py). Build the LAS object
-with `lassqd.LASSCF`, mrh's RDM-based LASSCF factory: it uses density fitting
+with `lassqd.LASSCF`, PySCF-Forge's RDM-based LASSCF factory: it uses density fitting
 when `mf` does, so its active-space integrals and potentials agree. LASSQD
-rejects an mrh `LASSCFNoSymm` constructed directly from a density-fitted mean
+rejects a PySCF-Forge `LASSCFNoSymm` constructed directly from a density-fitted mean
 field, which would mix exact and density-fitted integrals.
 
 ```python
@@ -108,7 +108,7 @@ for cycle in range(max_cycles):
     samples = collect_samples(circuits, job.result(), job_ids=job.job_id())
     samples.save(f"samples_{cycle}.h5")
 
-    results = solve_fragments(samples, solvers)  # SQD, outside mrh
+    results = solve_fragments(samples, solvers)  # SQD, outside PySCF-Forge
     for i, solver in enumerate(solvers):
         solver.state.save(f"sqd_state_{cycle}_{i}.h5")
     step = update_orbitals(las, embedding, results)  # one LASSCF orbital step
@@ -116,7 +116,7 @@ for cycle in range(max_cycles):
     state.save(f"state_{cycle}.h5")
 ```
 
-- `capture_embedding` enters mrh with kernels that record each fragment's
+- `capture_embedding` enters PySCF-Forge with kernels that record each fragment's
   Hamiltonian at the state's orbitals and starting RDMs, then stops. The state's
   RDMs set each fragment's embedding in the others; `run_lassqd` continues from
   the previous cycle's RDMs, as classical LASSCF does.
@@ -125,8 +125,8 @@ for cycle in range(max_cycles):
   `FragmentCircuits.load(...)`, or results combined from several jobs with
   `submit_circuits(..., indices=...)`. Save compiled circuits: QPY loads native
   ffsim gates as opaque gates, which `FfsimSampler` cannot run.
-- `update_orbitals` re-enters mrh at the same state with kernels that check each
-  Hamiltonian against the captured one and return the stored fragment RDMs. mrh
+- `update_orbitals` re-enters PySCF-Forge at the same state with kernels that check each
+  Hamiltonian against the captured one and return the stored fragment RDMs. PySCF-Forge
   then computes the LAS energy, takes one orbital step and canonicalizes.
 
 To resume, load the records into a new LAS object built the same way: pass

@@ -18,7 +18,7 @@ memory = "64G"
 # runtime_backend = "ibm_torino"
 
 [environments]
-# Fulqrum and mrh were compiled with gcc 13.2; its libstdc++ is newer than the
+# Fulqrum and PySCF-Forge were compiled with gcc 13.2; its libstdc++ is newer than the
 # system one, so put it first. RCC-specific path.
 LD_LIBRARY_PATH = "/software/gcc-13.2.0-el8-x86_64/lib64"
 

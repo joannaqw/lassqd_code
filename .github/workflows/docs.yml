@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # The docs group needs no native builds: docs/conf.py mocks mrh.
+      # The docs group needs no native builds: docs/conf.py mocks PySCF-Forge's LAS modules.
       - name: Install documentation dependencies
         run: |
           python -m pip install --upgrade 'pip>=25.1'

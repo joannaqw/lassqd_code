@@ -1,28 +1,27 @@
-"""LASSQD's interface to upstream mrh's RDM-based LASSCF.
+"""LASSQD's interface to PySCF-Forge's RDM-based LASSCF.
 
-mrh solves the fragments from inside its kernel, through fragment kernels.
+PySCF-Forge solves the fragments from inside its kernel, through fragment kernels.
 LASSQD enters ``las.kernel`` twice per cycle at the same orbitals and starting
 RDMs, with kernels that do not solve anything:
 
 1. :func:`capture_embedding` installs kernels that record each fragment's
-   Hamiltonian and stops mrh once all are recorded. mrh builds every fragment's
+   Hamiltonian and stops PySCF-Forge once all are recorded. PySCF-Forge builds every fragment's
    Hamiltonian before its fragment loop, so the fragments can then be solved
-   outside mrh, independently.
+   outside PySCF-Forge, independently.
 2. :func:`replay_orbital_step` installs kernels that check each Hamiltonian
    against the recorded one and return the stored fragment results, and lets
-   mrh take one orbital step. mrh computes the energy from the RDMs; the
+   PySCF-Forge take one orbital step. PySCF-Forge computes the energy from the RDMs; the
    fragment energies it receives are only logged.
 
 Build the LAS object with :func:`LASSCF`. This is the only module that calls
-mrh's LASSCF kernel; :mod:`lassqd.pdft` uses mrh's LAS-PDFT.
+PySCF-Forge's LASSCF kernel; :mod:`lassqd.pdft` uses its LAS-PDFT.
 """
 
 from collections.abc import Callable, Sequence
 
 import numpy as np
-from mrh.my_pyscf.mcscf import lasscf_rdm
-from mrh.my_pyscf.mcscf.lasci import _DFLASCI
-from mrh.my_pyscf.mcscf.lasscf_rdm import (
+from pyscf.mcscf.las import _DFLASCI, lasscf_rdm
+from pyscf.mcscf.las.lasscf_rdm import (
     LASSCFNoSymm,
     get_init_guess_rdm,
     make_fcibox,
@@ -52,7 +51,7 @@ def _set_fragment_kernels(las: LASSCFNoSymm, kernels: Sequence[FragmentKernel]) 
     """Solve fragment ``i`` with ``kernels[i](norb, nelec, h0, h1s, h2) -> (e, dm1s, dm2)``.
 
     Each fragment keeps the spin and multiplicity ``las`` was built with
-    (``spin_sub``), which upstream mrh needs to write its checkpoint file.
+    (``spin_sub``), which PySCF-Forge needs to write its checkpoint file.
 
     Args:
         las: RDM-based LASSCF object; its ``fciboxes`` are replaced in place.
@@ -75,9 +74,9 @@ def _set_fragment_kernels(las: LASSCFNoSymm, kernels: Sequence[FragmentKernel]) 
 
 
 def LASSCF(mf_or_mol, ncas_sub, nelecas_sub, **kwargs) -> LASSCFNoSymm:
-    """mrh's RDM-based LASSCF object for a mean field, as LASSQD needs it.
+    """PySCF-Forge's RDM-based LASSCF object for a mean field, as LASSQD needs it.
 
-    This is ``mrh.my_pyscf.mcscf.lasscf_rdm.LASSCF``: if ``mf`` uses density
+    This is ``pyscf.mcscf.las.lasscf_rdm.LASSCF``: if ``mf`` uses density
     fitting, the LAS object does too, so that its active-space integrals and its
     potentials are computed the same way. Constructing ``LASSCFNoSymm`` directly
     from a density-fitted mean field mixes exact and density-fitted integrals;
@@ -87,7 +86,7 @@ def LASSCF(mf_or_mol, ncas_sub, nelecas_sub, **kwargs) -> LASSCFNoSymm:
         mf_or_mol: PySCF mean-field object, or a molecule for an RHF reference.
         ncas_sub: Number of active orbitals in each fragment.
         nelecas_sub: ``(neleca, nelecb)`` of each fragment.
-        **kwargs: Passed to mrh, for example ``spin_sub``, each fragment's spin
+        **kwargs: Passed to PySCF-Forge, for example ``spin_sub``, each fragment's spin
             multiplicity.
 
     Returns:
@@ -103,12 +102,12 @@ def _check_density_fitting(las: LASSCFNoSymm) -> None:
             "the mean field uses density fitting but the LAS object does not, "
             "which mixes exact active-space integrals with density-fitted "
             "potentials; build it with lassqd.LASSCF(mf, ...) or apply "
-            "mrh.my_pyscf.mcscf.lasci.density_fit"
+            "pyscf.mcscf.las.lasci.density_fit"
         )
 
 
 def initial_state(las: LASSCFNoSymm, mo_coeff: np.ndarray) -> LASState:
-    """mrh's initial-guess fragment RDMs at ``mo_coeff``, as a :class:`LASState`.
+    """PySCF-Forge's initial-guess fragment RDMs at ``mo_coeff``, as a :class:`LASState`.
 
     These are the RDMs ``las.kernel`` starts from when it is given none.
 
@@ -206,7 +205,7 @@ def _capture_hamiltonians(
     casdm1frs: Sequence[np.ndarray] | None,
     casdm2fr: Sequence[np.ndarray] | None,
 ) -> list[tuple[float, np.ndarray, np.ndarray]]:
-    """:func:`fragment_hamiltonians` from loose arrays; None RDMs use mrh's guess."""
+    """:func:`fragment_hamiltonians` from loose arrays; None RDMs use PySCF-Forge's guess."""
     _check_density_fitting(las)
     hams = [None] * las.nfrags
 
@@ -244,10 +243,10 @@ def replay_orbital_step(
 
     ``las.kernel`` is entered at the embedding's orbitals and *starting* RDMs,
     with ``max_cycle_macro=1`` and ``max_cycle_rdmjk=0``, and with
-    ``conv_tol_grad=0`` so that mrh never judges the cycle converged and skips
+    ``conv_tol_grad=0`` so that PySCF-Forge never judges the cycle converged and skips
     the orbital step; whether zero RDM-JK cycles count as converged is only an
-    mrh convention. Each fragment kernel checks that mrh passes the captured
-    Hamiltonian and returns that fragment's stored result; mrh then computes
+    PySCF-Forge convention. Each fragment kernel checks that PySCF-Forge passes the captured
+    Hamiltonian and returns that fragment's stored result; PySCF-Forge then computes
     the coupled LAS energy, takes one orbital step and canonicalizes.
     ``las.fciboxes``, ``las.max_cycle_macro`` and ``las.max_cycle_rdmjk`` are
     restored afterwards, including on failure.
@@ -263,10 +262,10 @@ def replay_orbital_step(
         The total energy and the LAS state after the step.
 
     Raises:
-        ValueError: If mrh passes a Hamiltonian other than the captured one, or
+        ValueError: If PySCF-Forge passes a Hamiltonian other than the captured one, or
             if ``las`` was built without the density fitting its mean field
             uses; see :func:`LASSCF`.
-        RuntimeError: If mrh does not visit every fragment exactly once, or if
+        RuntimeError: If PySCF-Forge does not visit every fragment exactly once, or if
             it nevertheless judges the state converged and skips the orbital
             step.
     """
@@ -280,7 +279,9 @@ def replay_orbital_step(
         def kernel(norb, nelec, h0, h1s, h2):
             visits[fragment.index] += 1
             if visits[fragment.index] > 1:
-                raise RuntimeError(f"mrh visited fragment {fragment.index} twice")
+                raise RuntimeError(
+                    f"PySCF-Forge visited fragment {fragment.index} twice"
+                )
             _check_hamiltonian(fragment, norb, nelec, h0, h1s, h2)
             return result.e_tot, np.array(result.dm1s), np.array(result.dm2)
 
@@ -300,29 +301,31 @@ def replay_orbital_step(
     finally:
         las.fciboxes, las.max_cycle_macro, las.max_cycle_rdmjk = saved
     if visits != [1] * len(fragments):
-        raise RuntimeError(f"mrh visited the fragments {visits} times")
-    # mrh skips the orbital step of a macrocycle it judges converged. With
+        raise RuntimeError(f"PySCF-Forge visited the fragments {visits} times")
+    # PySCF-Forge skips the orbital step of a macrocycle it judges converged. With
     # conv_tol_grad=0 it cannot, because LASSCF has no gx gradient, so this only
-    # guards against mrh changing its convergence test.
+    # guards against PySCF-Forge changing its convergence test.
     if las.converged:
-        raise RuntimeError("mrh judged the state converged and took no orbital step")
+        raise RuntimeError(
+            "PySCF-Forge judged the state converged and took no orbital step"
+        )
     return las.e_tot, LASState(las.mo_coeff, tuple(las.casdm1frs), tuple(las.casdm2fr))
 
 
 def _writable(arrays: Sequence[np.ndarray] | None) -> list[np.ndarray] | None:
-    """Writable copies of read-only record arrays, for mrh to keep or modify."""
+    """Writable copies of read-only record arrays, for PySCF-Forge to keep or modify."""
     return None if arrays is None else [np.array(a) for a in arrays]
 
 
 def _check_hamiltonian(fragment, norb, nelec, h0, h1s, h2) -> None:
-    """Raise ValueError unless mrh's fragment problem is the captured one."""
+    """Raise ValueError unless PySCF-Forge's fragment problem is the captured one."""
     i = fragment.index
     if (int(norb), tuple(int(n) for n in np.ravel(nelec))) != (
         fragment.norb,
         fragment.nelec,
     ):
         raise ValueError(
-            f"fragment {i}: mrh passed a different orbital or electron count"
+            f"fragment {i}: PySCF-Forge passed a different orbital or electron count"
         )
     for name, value, captured in (
         ("h0", h0, fragment.h0),
@@ -334,5 +337,5 @@ def _check_hamiltonian(fragment, norb, nelec, h0, h1s, h2) -> None:
             value, captured, rtol=0, atol=REPLAY_ATOL
         ):
             raise ValueError(
-                f"fragment {i}: mrh passed a {name} that differs from the captured one"
+                f"fragment {i}: PySCF-Forge passed a {name} that differs from the captured one"
             )

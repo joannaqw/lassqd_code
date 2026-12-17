@@ -3,7 +3,7 @@
 # checked by the repository's CI.
 #
 # uv reads [tool.uv] settings from the project being resolved, not from a path
-# dependency, so the mrh source and the native build requirements below repeat
+# dependency, so the native build requirements below repeat
 # the root pyproject.toml's and must be kept in step with it.
 [project]
 name = "hchain-lassqd-prefect"
@@ -25,10 +25,8 @@ fulqrum = ["fulqrum>=0.4.5,<0.5"]
 
 [tool.uv.sources]
 lassqd = { path = "../..", editable = true }
-mrh = { path = "../../.deps/mrh", editable = true }
 
 [tool.uv.extra-build-dependencies]
-mrh = ["wheel", "cmake>=3.19,<4", "pyscf==2.14.0"]
 pyscf-forge = ["cmake>=3.19,<4", "pyscf==2.14.0"]
 
 [tool.ruff.lint.isort]

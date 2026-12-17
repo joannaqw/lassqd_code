@@ -10,10 +10,9 @@ from ffsim.qiskit import (
     UCJOpSpinUnbalancedJW,
 )
 from ffsim.random import random_ucj_op_spin_unbalanced
-from mrh.my_pyscf.mcscf import lasscf_rdm
-from mrh.my_pyscf.mcscf.lasci import _DFLASCI
-from mrh.my_pyscf.mcscf.lasscf_rdm import LASSCFNoSymm
 from pyscf import gto, scf
+from pyscf.mcscf.las import _DFLASCI, lasscf_rdm
+from pyscf.mcscf.las.lasscf_rdm import LASSCFNoSymm
 from qiskit import QuantumCircuit
 from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
 from qiskit_aer import AerSimulator
@@ -117,7 +116,7 @@ def test_exact_fragments_match_lasscf_for_coupled_fragments():
         conv_tol=1e-12,
     )
     assert result.converged
-    # Restarting each cycle from mrh's initial-guess RDMs ends ~2e-7 above LASSCF.
+    # Restarting each cycle from PySCF-Forge's initial-guess RDMs ends ~2e-7 above LASSCF.
     assert abs(result.e_tot - ref.e_tot) < 1e-8
 
 
@@ -209,12 +208,12 @@ def test_replay_receives_the_captured_hamiltonians(h6):
         for _ in range(2):
             _, step = cycle_by_stages(las, state, solvers)
             state = step.state
-    # mrh passes bit-identical Hamiltonians, one per fragment and cycle.
+    # PySCF-Forge passes bit-identical Hamiltonians, one per fragment and cycle.
     assert checked == [True] * (2 * las.nfrags)
 
 
 def test_replay_uses_only_the_fragment_rdms(h6):
-    # mrh computes the energy from the RDMs; fragment energies are only logged.
+    # PySCF-Forge computes the energy from the RDMs; fragment energies are only logged.
     _, las, mo = h6
     samples = sample(las, initial_state(las, mo))
     results = solve_fragments(samples, make_solvers(las))
@@ -298,7 +297,7 @@ def test_replay_restores_las_on_failure(h6, fail_in):
         )
         error = pytest.raises(RuntimeError, match="setup failed")
     else:
-        # A Hamiltonian that does not match the one mrh passes during replay.
+        # A Hamiltonian that does not match the one PySCF-Forge passes during replay.
         def check(fragment, *args):
             raise ValueError("differs from the captured one")
 
@@ -339,7 +338,7 @@ def test_replay_steps_even_if_zero_rdmjk_cycles_count_as_converged(h6):
     samples = sample(las, initial_state(las, mo))
     results = solve_fragments(samples, make_solvers(las))
     e_tot, state = replay_orbital_step(las, samples.embedding, results)
-    # mrh judging zero rdm-jk cycles converged, at a gradient below tolerance.
+    # PySCF-Forge judging zero rdm-jk cycles converged, at a gradient below tolerance.
     real_cycle = lasscf_rdm.rdm_cycle
 
     def converged_cycle(*args, **kwargs):

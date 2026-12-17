@@ -231,7 +231,7 @@ async def solve_task(
 
 @task
 async def replay_task(params: FlowParameters, cycle: int, solved: list[str]) -> dict:
-    """Replay the fragment results into mrh and commit the orbital step.
+    """Replay the fragment results into PySCF-Forge and commit the orbital step.
 
     Every fragment's solve manifest is re-verified first: the solve tasks
     checked them when they finished, but replay is about to consume the files

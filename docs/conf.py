@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-# Document the checkout without installing it, so the docs build needs no mrh.
+# Document the checkout without installing it, so the docs build needs no native builds.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 project = "LASSQD"
@@ -20,15 +20,15 @@ extensions = [
 ]
 exclude_patterns = ["_build", "**/__pycache__", "**/.ipynb_checkpoints"]
 
-# mrh needs native builds; lassqd.las only imports it at module level.
-autodoc_mock_imports = ["mrh"]
+# PySCF-Forge needs native builds; lassqd.las only imports it at module level.
+autodoc_mock_imports = ["pyscf.mcscf.las", "pyscf.mcpdft"]
 autodoc_default_options = {"members": True, "inherited-members": True}
 autodoc_member_order = "bysource"
 autodoc_typehints = "description"
 napoleon_google_docstring = True
 napoleon_numpy_docstring = False
 
-# The tutorial is committed with its outputs; running it needs mrh and Fulqrum.
+# The tutorial is committed with its outputs; running it needs PySCF-Forge and Fulqrum.
 nb_execution_mode = "off"
 myst_heading_anchors = 3
 

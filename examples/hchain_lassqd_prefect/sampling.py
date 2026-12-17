@@ -7,7 +7,7 @@ QPU paths QCSC offers are already Prefect objects living there --
 submit and fetch and losing QCSC's caching, retries and artifacts. It also keeps
 a scheduler allocation from sitting idle while a provider job is queued.
 
-The gateway needs Qiskit and h5py plus ``lassqd.circuits``, never mrh, PySCF or
+The gateway needs Qiskit and h5py plus ``lassqd.circuits``, never PySCF or
 qiskit-addon-sqd. ``tests/test_imports.py`` guarantees that property of
 ``FragmentCircuits``.
 

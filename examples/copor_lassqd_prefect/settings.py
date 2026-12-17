@@ -3,7 +3,7 @@
 The problem is [Co(por)O(H2O)]+ in two LAS spin states, 3et and 1et.
 
 This module is imported in the flow process as well as in every worker, so it
-imports NumPy and the standard library only: never mrh, PySCF, Qiskit or
+imports NumPy and the standard library only: never PySCF, Qiskit or
 qiskit-addon-sqd. See the README for why that boundary matters.
 
 Every random stream is a pure function of ``(SEED, cycle, ifrag)``, so a worker
@@ -37,7 +37,7 @@ BASIS = {
 # Density fitting in the mean field and therefore in the LAS object; see
 # lassqd.las._check_density_fitting. Compare only with other DF calculations.
 AUXBASIS = "def2-universal-jkfit"
-# PySCF and mrh compare their allocations with max_memory, in MB. The SQD
+# PySCF compares its allocations with max_memory, in MB. The SQD
 # subspaces live in the same process. Keep below blocks.*.toml's memory.
 MAX_MEMORY = 50_000
 

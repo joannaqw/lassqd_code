@@ -4,9 +4,9 @@
 
     python replay_worker.py --run-dir R --cycle C
 
-``update_orbitals`` re-enters mrh at the captured embedding's orbitals and
+``update_orbitals`` re-enters PySCF-Forge at the captured embedding's orbitals and
 starting RDMs with callbacks that check each requested Hamiltonian against the
-captured one and return the stored results. mrh then computes the coupled LAS
+captured one and return the stored results. PySCF-Forge then computes the coupled LAS
 energy, takes one orbital step and canonicalizes.
 
 The commit is ordered so an interrupted write never looks complete:

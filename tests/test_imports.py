@@ -12,7 +12,7 @@ from lassqd import (
     initial_state,
 )
 
-HEAVY = ("mrh", "pyscf", "qiskit", "qiskit_addon_sqd")
+HEAVY = ("pyscf", "qiskit", "qiskit_addon_sqd")
 
 
 def test_records_load_without_heavy_dependencies(tmp_path, h6):
@@ -33,7 +33,7 @@ def test_records_load_without_heavy_dependencies(tmp_path, h6):
     for name, record in records.items():
         record.save(tmp_path / f"{name}.h5")
 
-    # A fresh interpreter, as in an environment without mrh or Qiskit installed.
+    # A fresh interpreter, as in an environment without PySCF or Qiskit installed.
     code = f"""
 import sys
 import lassqd
@@ -47,7 +47,7 @@ assert not loaded, loaded
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
-def test_circuits_load_without_mrh_or_sqd(tmp_path, h6):
+def test_circuits_load_without_pyscf_or_sqd(tmp_path, h6):
     # A QPU gateway loads the circuits, submits them and collects the samples.
     def x_builder(fragment):
         circuit = QuantumCircuit(2 * fragment.norb)
@@ -63,7 +63,7 @@ import sys
 from lassqd.circuits import FragmentCircuits, collect_samples
 
 FragmentCircuits.load({str(path)!r})
-loaded = sorted(m for m in ("mrh", "pyscf", "qiskit_addon_sqd") if m in sys.modules)
+loaded = sorted(m for m in ("pyscf", "qiskit_addon_sqd") if m in sys.modules)
 assert not loaded, loaded
 """
     subprocess.run([sys.executable, "-c", code], check=True)
