@@ -13,8 +13,8 @@ requires-python = ">=3.10"
 # See docs/installation.md for the staged build prerequisites.
 dependencies = [
     "numpy>=1.25",
-    # Kept from the mrh-based LAS code that PySCF-Forge's LAS module was migrated
-    # from: its LinearOperator subclasses were incompatible with SciPy 1.18.
+    # PySCF-Forge's LAS module subclasses scipy.sparse.linalg.LinearOperator in a
+    # way that is incompatible with SciPy 1.18.
     "scipy<1.18",
     "h5py",
     "pyscf==2.14.0",

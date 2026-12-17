@@ -29,8 +29,8 @@ pyscf-forge commit `86776f9`, which contains the LAS module
 ([pyscf-forge#240](https://github.com/pyscf/pyscf-forge/pull/240)). That module
 is not in a PyPI release of pyscf-forge yet, so the dependency points at GitHub.
 Once a release includes it, replace the Git URL with a version requirement.
-LASSQD also requires SciPy <1.18, a pin kept from the mrh-based LAS code that
-this module was migrated from.
+LASSQD also requires SciPy <1.18, because the LAS module's `LinearOperator`
+subclasses are incompatible with SciPy 1.18.
 
 The `sim` extra installs ffsim and Qiskit Aer for local circuit simulation, as
 used by the tutorial and the examples; LASSQD itself does not need them.
