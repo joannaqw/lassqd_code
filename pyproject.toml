@@ -19,7 +19,7 @@ dependencies = [
     "h5py",
     "pyscf==2.14.0",
     "pyscf-forge @ git+https://github.com/pyscf/pyscf-forge.git@86776f96225cca7810b38a13a166e7e3f3f6c085",
-    "qiskit",
+    "qiskit>=2,<3",
     # 0.14.0 adds subspace policies, including trim SQD, to the MPI collective
     # support of 0.13.1.
     "qiskit-addon-sqd>=0.14.0",
