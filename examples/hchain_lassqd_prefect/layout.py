@@ -1,3 +1,13 @@
+# (C) Copyright IBM and The University of Chicago 2026.
+#
+# This code is licensed under the Apache License, Version 2.0. You may
+# obtain a copy of this license in the LICENSE file in the root directory
+# of this source tree or at http://www.apache.org/licenses/LICENSE-2.0.
+#
+# Any modifications or derivative works of this code must retain this
+# copyright notice, and modified files need to carry a notice indicating
+# that they have been altered from the originals.
+
 """Where every record of a run lives, and the logical key of every job.
 
 :class:`RunLayout` is the single source of these paths. The flow process and
