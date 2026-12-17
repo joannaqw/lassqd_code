@@ -4,6 +4,7 @@
 
 Sample-based quantum diagonalization (SQD) as a fragment solver for the localized
 active space self-consistent field (LASSCF) method.
+LASSQD is described in [this paper](https://doi.org/10.1073/pnas.2603914123).
 
 LASSQD combines [qiskit-addon-sqd](https://github.com/Qiskit/qiskit-addon-sqd) with
 [PySCF-Forge](https://github.com/pyscf/pyscf-forge)'s RDM-based LASSCF
@@ -44,6 +45,23 @@ for pip, macOS, the IBM extra, and running the notebook.
 ```bash
 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run python -m pytest
 uv run --group docs sphinx-build docs docs/_build/html
+```
+
+## Citation
+
+If you use LASSQD in your work, please cite it:
+
+```bibtex
+@article{wang2026lassqd,
+  author = {Qiaohong Wang and Kevin J. Sung and Ruhee D'Cunha and Matthew R. Hermes and Tanvi Gujarati and Yukio Kawashima and Yu-ya Ohnishi and Gavin O. Jones and Mario Motta and Laura Gagliardi},
+  title = {Localized sample-based quantum diagonalization for strongly correlated chemistry},
+  journal = {Proceedings of the National Academy of Sciences},
+  volume = {123},
+  number = {28},
+  pages = {e2603914123},
+  year = {2026},
+  doi = {10.1073/pnas.2603914123},
+}
 ```
 
 ## License
